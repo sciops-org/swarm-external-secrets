@@ -10,6 +10,11 @@ on:
 env:
   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+permissions:
+  # Required by peaceiris/actions-gh-pages to push the built site
+  # to the gh-pages branch.
+  contents: write
+
 jobs:
   gen-docs:
     runs-on: ubuntu-latest
