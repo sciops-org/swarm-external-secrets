@@ -217,6 +217,7 @@ docker plugin set swarm-external-secrets:latest \
 | `OPENBAO_TOKEN` | OpenBao token for authentication | — |
 | `OPENBAO_MOUNT_PATH` | Mount path for KV engine | `secret` |
 | `OPENBAO_KV_VERSION` | KV engine version (`1` or `2`) | `2` |
+| `OPENBAO_NAMESPACE` | OpenBao namespace used for authentication and secret reads | — |
 | `OPENBAO_AUTH_METHOD` | Authentication method (`token`, `approle`, `jwt`) | `token` |
 | `OPENBAO_ROLE_ID` | Role ID for AppRole authentication | — |
 | `OPENBAO_SECRET_ID` | Secret ID for AppRole authentication | — |
@@ -258,6 +259,21 @@ docker plugin set swarm-external-secrets:latest \
     SECRETS_PROVIDER="openbao" \
     OPENBAO_ADDR="https://openbao.example.com:8200" \
     OPENBAO_TOKEN="ob_example-token" \
+    OPENBAO_MOUNT_PATH="kv"
+```
+
+**Namespaces:**
+
+Set `OPENBAO_NAMESPACE` to run every request, including AppRole or JWT login and token renewal, inside that namespace. The auth and mount paths then stay relative to the namespace, so you no longer need to prefix them with the namespace name. Leaving it unset keeps the current behavior.
+
+```bash
+docker plugin set swarm-external-secrets:latest \
+    SECRETS_PROVIDER="openbao" \
+    OPENBAO_ADDR="https://openbao.example.com:8200" \
+    OPENBAO_NAMESPACE="team-a" \
+    OPENBAO_AUTH_METHOD="approle" \
+    OPENBAO_ROLE_ID="<role-id>" \
+    OPENBAO_SECRET_ID="<secret-id>" \
     OPENBAO_MOUNT_PATH="kv"
 ```
 
