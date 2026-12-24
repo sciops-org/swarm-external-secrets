@@ -356,3 +356,87 @@ func TestVaultProvider_GetSecret_Base64Decode(t *testing.T) {
 		return provider
 	})
 }
+
+func TestParseVaultConfig_Namespace(t *testing.T) {
+	t.Setenv("VAULT_NAMESPACE", "")
+	if got := vaultcompat.ParseVaultConfig(map[string]string{}).Namespace; got != "" {
+		t.Fatalf("default Namespace = %q, want empty", got)
+	}
+	got := vaultcompat.ParseVaultConfig(map[string]string{"VAULT_NAMESPACE": " admin/team-a "}).Namespace
+	if got != "admin/team-a" {
+		t.Fatalf("Namespace = %q, want admin/team-a", got)
+	}
+}
+
+// TestVaultProvider_NamespaceHeader checks that VAULT_NAMESPACE reaches Vault
+// on the JWT login, the token renewal and the secret read, so auth and mount
+// paths can stay relative to the namespace.
+func TestVaultProvider_NamespaceHeader(t *testing.T) {
+	cases := map[string]string{"set": "admin/team-a", "unset": ""}
+	for name, namespace := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("VAULT_NAMESPACE", "")
+			renewCalled := make(chan struct{})
+			var closeRenewCalled sync.Once
+			var mu sync.Mutex
+			seen := map[string]string{}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				seen[r.URL.Path] = r.Header.Get("X-Vault-Namespace")
+				mu.Unlock()
+				w.Header().Set("Content-Type", "application/json")
+				switch r.URL.Path {
+				case "/v1/auth/jwt/login":
+					_, _ = w.Write([]byte(`{"auth":{"client_token":"token-1","renewable":true,"lease_duration":1}}`))
+				case "/v1/auth/token/renew-self":
+					closeRenewCalled.Do(func() { close(renewCalled) })
+					_, _ = w.Write([]byte(`{"auth":{"client_token":"token-2","renewable":true,"lease_duration":60}}`))
+				case "/v1/kv/data/app1":
+					_, _ = w.Write([]byte(`{"data":{"data":{"api_key":"v1"}}}`))
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			t.Cleanup(server.Close)
+
+			config := map[string]string{
+				"VAULT_ADDR":        server.URL,
+				"VAULT_AUTH_METHOD": "jwt",
+				"VAULT_JWT_ROLE":    "swarm-external-secrets",
+				"VAULT_JWT":         "test.jwt.token",
+				"VAULT_MOUNT_PATH":  "kv",
+			}
+			if namespace != "" {
+				config["VAULT_NAMESPACE"] = namespace
+			}
+			provider := &VaultProvider{}
+			if err := provider.Initialize(config); err != nil {
+				t.Fatalf("Initialize() error = %v", err)
+			}
+			t.Cleanup(func() { _ = provider.Close() })
+
+			select {
+			case <-renewCalled:
+			case <-time.After(3 * time.Second):
+				t.Fatal("token was not renewed")
+			}
+
+			got, err := provider.GetSecret(t.Context(), &SecretInfo{SecretPath: "kv/data/app1", SecretField: "api_key"})
+			if err != nil || string(got) != "v1" {
+				t.Fatalf("GetSecret() = %q, %v; want v1", got, err)
+			}
+
+			mu.Lock()
+			defer mu.Unlock()
+			for _, path := range []string{"/v1/auth/jwt/login", "/v1/auth/token/renew-self", "/v1/kv/data/app1"} {
+				header, ok := seen[path]
+				if !ok {
+					t.Fatalf("no request to %s; saw %v", path, seen)
+				}
+				if header != namespace {
+					t.Errorf("%s X-Vault-Namespace = %q, want %q", path, header, namespace)
+				}
+			}
+		})
+	}
+}

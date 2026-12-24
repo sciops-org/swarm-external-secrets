@@ -53,6 +53,7 @@ func ParseVaultConfig(config map[string]string) Config {
 		FieldLabel:   "vault_field",
 	}, config, "")
 	cfg.KVVersion = utils.GetConfigOrDefault(config, "VAULT_KV_VERSION", "2")
+	cfg.Namespace = strings.TrimSpace(utils.GetConfigOrDefault(config, "VAULT_NAMESPACE", ""))
 	return cfg
 }
 
