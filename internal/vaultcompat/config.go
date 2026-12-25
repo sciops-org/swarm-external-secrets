@@ -39,6 +39,10 @@ type Config struct {
 	// KVVersion selects the KV engine version: "1" or "2".
 	// Empty means "2" for backward compatibility.
 	KVVersion string
+
+	// Namespace is sent as the X-Vault-Namespace header on every request,
+	// including authentication. Empty leaves the client default unchanged.
+	Namespace string
 }
 
 func ParseVaultConfig(config map[string]string) Config {
@@ -60,6 +64,7 @@ func ParseOpenBaoConfig(config map[string]string) Config {
 		FieldLabel:   "openbao_field",
 	}, config, "http://localhost:8200")
 	cfg.KVVersion = utils.GetConfigOrDefault(config, "OPENBAO_KV_VERSION", "2")
+	cfg.Namespace = strings.TrimSpace(utils.GetConfigOrDefault(config, "OPENBAO_NAMESPACE", ""))
 	return cfg
 }
 
