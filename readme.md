@@ -4,7 +4,7 @@
 ---
 
 
-A Docker Swarm secrets plugin that integrates with multiple secret management providers including HashiCorp Vault, AWS Secrets Manager, Azure Key Vault, OpenBao, OCI Vault, Infisical, and Doppler.
+A Docker Swarm secrets plugin that integrates with multiple secret management providers including HashiCorp Vault, AWS Secrets Manager, Azure Key Vault, OpenBao, OCI Vault, Infisical, Doppler, and Bitwarden Secrets Manager.
 
 ### 🚀 Updates
 
@@ -33,7 +33,7 @@ has a known compatibility gap with HCP's SHA-512 signatures.
 
 ## Features
 
-- **Multi-Provider Support**: HashiCorp Vault, AWS Secrets Manager, Azure Key Vault, OpenBao, OCI Vault, Infisical, Doppler
+- **Multi-Provider Support**: HashiCorp Vault, AWS Secrets Manager, Azure Key Vault, OpenBao, OCI Vault, Infisical, Doppler, Bitwarden Secrets Manager
 - **Multiple Auth Methods**: Support for various authentication methods per provider
 - **Automatic Secret Rotation**: Monitor providers for changes and automatically update Docker secrets and services
 - **Base64 Secret Decoding (HashiCorp Vault & OpenBao)**: Decode base64-encoded secrets (e.g. binary JKS/PKCS12 keystores) before delivery via `base64_decode: "true"` for HashiCorp Vault and OpenBao
@@ -67,6 +67,9 @@ docker plugin set swarm-external-secrets:latest SECRETS_PROVIDER="doppler"
 
 # Infisical
 docker plugin set swarm-external-secrets:latest SECRETS_PROVIDER="infisical"
+
+# Bitwarden Secrets Manager (requires the local SDK server and two files)
+docker plugin set swarm-external-secrets:latest SECRETS_PROVIDER="bitwarden"
 ```
 
 For multi-instance usage (for example, Vault + OpenBao with separate plugin names in Swarm), see [`docs/multi-provider.md`](./docs/multi-provider.md).
@@ -212,6 +215,7 @@ docker plugin set swarm-external-secrets:latest \
 | OCI Vault | 🚧 Beta | API Key, Instance Principal | ✅ |
 | Doppler | 🚧 Beta | Service Token, CLI Token | ✅ |
 | Infisical | ✅ Stable | Universal Auth, Access Token | ✅ |
+| Bitwarden Secrets Manager | 🚧 Experimental | Machine account token file | No |
 | GCP Secret Manager | 🚧 Placeholder | - | - |
 
 ## Quick Start Examples
@@ -285,6 +289,14 @@ secrets:
 See the [Doppler guide](https://sciops-org.github.io/swarm-external-secrets/doppler/)
 for a complete stack example, CLI-token settings, signed webhooks, and smoke tests
 that run without a Doppler account.
+
+### Bitwarden Secrets Manager
+
+Use `bitwarden_secret_id` to mount the full value of one Bitwarden secret.
+The [Bitwarden guide](https://sciops-org.github.io/swarm-external-secrets/bitwarden/)
+covers the local HTTPS SDK server, read-only credentials, and a complete stack.
+New tasks can fetch updated values with `secret_reuse: "false"`. This provider
+does not poll for changes.
 
 ### License
 
