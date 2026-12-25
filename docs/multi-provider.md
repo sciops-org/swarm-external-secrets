@@ -16,6 +16,7 @@ The Vault Swarm Plugin supports multiple secrets providers, allowing you to use 
 | `VAULT_TOKEN` | Vault token for authentication | — |
 | `VAULT_MOUNT_PATH` | Mount path for KV engine | `secret` |
 | `VAULT_KV_VERSION` | KV engine version (`1` or `2`) | `2` |
+| `VAULT_NAMESPACE` | Vault Enterprise or HCP Vault Dedicated namespace used for authentication and secret reads | — |
 | `VAULT_AUTH_METHOD` | Authentication method (`token`, `approle`, `jwt`) | `token` |
 | `VAULT_ROLE_ID` | Role ID for AppRole authentication | — |
 | `VAULT_SECRET_ID` | Secret ID for AppRole authentication | — |
@@ -83,6 +84,22 @@ docker plugin set swarm-external-secrets:latest \
     VAULT_TOKEN="hvs.example-token" \
     VAULT_MOUNT_PATH="kv" \
     VAULT_KV_VERSION="1"
+```
+
+**Namespaces:**
+
+Namespaces are available in Vault Enterprise and HCP Vault Dedicated. Set `VAULT_NAMESPACE` to send every request, including AppRole or JWT login and token renewal, to that namespace. HCP Vault Dedicated clusters use the `admin` namespace or a child of it, such as `admin/team-a`. Leaving it unset keeps the current behavior.
+
+With `VAULT_NAMESPACE` set, `VAULT_MOUNT_PATH`, `VAULT_APPROLE_AUTH_PATH`, `VAULT_JWT_AUTH_PATH`, and `vault_path` labels are relative to the namespace. If you previously reached a namespace by prefixing these paths with its name, remove that prefix. Otherwise requests go to the wrong path, for example `admin/admin/kv`.
+
+```bash
+docker plugin set swarm-external-secrets:latest \
+    VAULT_ADDR="https://vault.example.com:8200" \
+    VAULT_NAMESPACE="admin" \
+    VAULT_AUTH_METHOD="approle" \
+    VAULT_ROLE_ID="<role-id>" \
+    VAULT_SECRET_ID="<secret-id>" \
+    VAULT_MOUNT_PATH="kv"
 ```
 
 #### Base64 Secret Decoding (HashiCorp Vault and OpenBao)

@@ -97,6 +97,11 @@
       "settable": ["value"]
     },
     {
+      "name": "VAULT_NAMESPACE",
+      "description": "Vault Enterprise namespace for authentication and secret reads",
+      "settable": ["value"]
+    },
+    {
       "name": "SECRETS_PROVIDER",
       "description": "Secrets provider type (e.g., vault, aws, azure, openbao, oci, infisical, doppler)",
       "settable": ["value"]

@@ -175,6 +175,9 @@ func newClient(cfg Config) (vclient.Client, error) {
 		if err != nil {
 			return nil, fmt.Errorf("failed to create vault client: %w", err)
 		}
+		if cfg.Namespace != "" {
+			client.SetNamespace(cfg.Namespace)
+		}
 
 		return vclient.NewHashiVault(client), nil
 	}
