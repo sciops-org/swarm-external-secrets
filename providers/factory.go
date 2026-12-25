@@ -24,6 +24,8 @@ func CreateProvider(providerType string) (SecretsProvider, error) {
 		return &DopplerProvider{}, nil
 	case "infisical":
 		return &InfisicalProvider{}, nil
+	case "bitwarden":
+		return &BitwardenProvider{}, nil
 	default:
 		return nil, fmt.Errorf("unsupported provider type: %s", providerType)
 	}
@@ -40,6 +42,7 @@ func GetSupportedProviders() []string {
 		"oci",
 		"doppler",
 		"infisical",
+		"bitwarden",
 	}
 }
 
@@ -95,6 +98,12 @@ func GetProviderInfo(providerType string) (map[string]string, error) {
 		info["description"] = "Infisical secrets management platform"
 		info["auth_methods"] = "universal auth (machine identity), access token"
 		info["env_vars"] = "INFISICAL_TOKEN, INFISICAL_CLIENT_ID, INFISICAL_CLIENT_SECRET, INFISICAL_PROJECT_ID, INFISICAL_ENVIRONMENT, INFISICAL_SECRET_PATH, INFISICAL_SITE_URL"
+
+	case "bitwarden":
+		info["name"] = "Bitwarden Secrets Manager"
+		info["description"] = "Read secrets by UUID through a local Bitwarden SDK server"
+		info["auth_methods"] = "machine account access token file"
+		info["env_vars"] = "BITWARDEN_ACCESS_TOKEN_FILE, BITWARDEN_SDK_CA_FILE, BITWARDEN_SDK_SERVER_URL, BITWARDEN_API_URL, BITWARDEN_IDENTITY_URL"
 
 	default:
 		return nil, fmt.Errorf("unsupported provider type: %s", providerType)

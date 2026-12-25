@@ -483,6 +483,15 @@ See [`docs/infisical.md`](./infisical.md) for machine-identity setup and usage d
 
 ---
 
+### 9. Bitwarden Secrets Manager
+
+Set `SECRETS_PROVIDER=bitwarden` and provide `BITWARDEN_ACCESS_TOKEN_FILE` and
+`BITWARDEN_SDK_CA_FILE` inside the plugin. The local SDK server defaults to
+`https://127.0.0.1:9998`. See the [Bitwarden guide](bitwarden.md) for TLS,
+`BITWARDEN_SDK_SERVER_URL`, region settings and self-hosted deployments.
+
+---
+
 ## Docker Compose Examples
 
 ### Vault Provider
@@ -590,6 +599,17 @@ secrets:
 
 One plugin instance can target multiple Infisical projects and environments using per-secret `infisical_project_id` and `infisical_environment` labels, provided its credentials can access those contexts. Use separate plugin instances only when credentials, isolation requirements, or fixed configuration must differ.
 
+
+### Bitwarden Secrets Manager
+
+```yaml
+secrets:
+  db_password:
+    driver: swarm-external-secrets:latest
+    labels:
+      bitwarden_secret_id: "a977304e-7bce-412f-8e91-a50b308c1390"
+      secret_reuse: "false"
+```
 
 ## Multiple Providers in the Same Swarm Cluster
 
@@ -717,6 +737,11 @@ secrets:
 - Currently a placeholder — will error on initialization
 - Future implementation will support service accounts and ADC
 - Use other providers for production workloads
+
+### Bitwarden Secrets Manager
+- Reads the complete value by UUID through the local HTTPS helper.
+- Reopens the machine account token file for each read.
+- New tasks can request fresh values. Automatic rotation is disabled.
 
 ## Secret Reuse Control
 

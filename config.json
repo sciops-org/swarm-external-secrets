@@ -98,7 +98,7 @@
     },
     {
       "name": "SECRETS_PROVIDER",
-      "description": "Secrets provider type (e.g., vault, aws, azure, openbao, oci, infisical, doppler)",
+      "description": "Secrets provider type (e.g., vault, aws, azure, openbao, oci, infisical, doppler, bitwarden)",
       "settable": ["value"]
     },
     {
@@ -469,6 +469,31 @@
     {
       "name": "INFISICAL_SITE_URL",
       "description": "Infisical site/API base URL (default https://app.infisical.com)",
+      "settable": ["value"]
+    },
+    {
+      "name": "BITWARDEN_ACCESS_TOKEN_FILE",
+      "description": "Path inside the plugin to a Bitwarden machine account access token file (required)",
+      "settable": ["value"]
+    },
+    {
+      "name": "BITWARDEN_SDK_CA_FILE",
+      "description": "Path inside the plugin to the PEM CA certificate for the local SDK server (required)",
+      "settable": ["value"]
+    },
+    {
+      "name": "BITWARDEN_SDK_SERVER_URL",
+      "description": "SDK server HTTPS origin on a loopback IP (default https://127.0.0.1:9998)",
+      "settable": ["value"]
+    },
+    {
+      "name": "BITWARDEN_API_URL",
+      "description": "Bitwarden HTTPS API URL (set with BITWARDEN_IDENTITY_URL for EU or self-hosted servers)",
+      "settable": ["value"]
+    },
+    {
+      "name": "BITWARDEN_IDENTITY_URL",
+      "description": "Bitwarden HTTPS identity URL (set with BITWARDEN_API_URL for EU or self-hosted servers)",
       "settable": ["value"]
     }
   ]
