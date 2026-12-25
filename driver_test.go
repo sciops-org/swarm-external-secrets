@@ -5,12 +5,15 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,9 +24,61 @@ import (
 	"github.com/docker/docker/api/types/swarm"
 	dockerclient "github.com/docker/docker/client"
 	"github.com/docker/go-plugins-helpers/secrets"
+	log "github.com/sirupsen/logrus"
 
 	"github.com/sciops-org/swarm-external-secrets/providers"
 )
+
+func TestNewDriver_Bitwarden(t *testing.T) {
+	const id = "a977304e-7bce-412f-8e91-a50b308c1390"
+	const value = "  {\"value\":\"value-canary\"}\n"
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var request struct{ ID string }
+		if json.NewDecoder(r.Body).Decode(&request) != nil || request.ID != id {
+			http.Error(w, "denied-canary "+r.Header.Get("Warden-Access-Token"), http.StatusBadRequest)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]string{"id": id, "value": value, "note": "note-canary"})
+	}))
+	defer server.Close()
+	dir := t.TempDir()
+	ca := filepath.Join(dir, "ca.pem")
+	token := filepath.Join(dir, "token")
+	if err := os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(token, []byte("token-canary"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for key, setting := range map[string]string{
+		"SECRETS_PROVIDER": "bitwarden", "ENABLE_ROTATION": "true", "ENABLE_MONITORING": "false",
+		"BITWARDEN_SDK_SERVER_URL": server.URL, "BITWARDEN_SDK_CA_FILE": ca, "BITWARDEN_ACCESS_TOKEN_FILE": token,
+		"BITWARDEN_API_URL": "", "BITWARDEN_IDENTITY_URL": "",
+	} {
+		t.Setenv(key, setting)
+	}
+	var logs strings.Builder
+	defer log.SetOutput(log.StandardLogger().Out)
+	log.SetOutput(&logs)
+	driver, err := NewDriver()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = driver.Stop() }()
+	req := secrets.Request{SecretName: "db_password", SecretLabels: map[string]string{
+		"bitwarden_secret_id": id, "secret_reuse": "false",
+	}}
+	got := driver.Get(req)
+	if got.Err != "" || string(got.Value) != value || !got.DoNotReuse || len(driver.secretTracker) != 0 {
+		t.Fatal("expected the full Bitwarden value without reuse or rotation tracking")
+	}
+	req.SecretLabels["bitwarden_secret_id"] = "3a39fd29-3625-4a5f-90ac-e698b7892b04"
+	denied := driver.Get(req)
+	if denied.Value != nil || !strings.Contains(denied.Err, "HTTP 400") ||
+		strings.Contains(denied.Err, "canary") || strings.Contains(logs.String(), "canary") {
+		t.Fatal("expected sanitized logs and error without a stale value")
+	}
+}
 
 func TestNewDriver_WebhookFailureFallsBackToPolling(t *testing.T) {
 	listener, err := net.Listen("tcp", ":0")
