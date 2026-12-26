@@ -8,6 +8,7 @@ import (
 	"maps"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -30,7 +31,7 @@ import (
 type SecretsDriver struct {
 	provider             providers.SecretsProvider
 	config               *SecretsConfig
-	dockerClient         *dockerclient.Client
+	dockerClient         dockerClient
 	transformer          secrettransform.Transformer      // aws kms service which decrypts ciphertexts
 	secretTracker        map[string]*providers.SecretInfo // key: docker secret name
 	trackerMutex         sync.RWMutex
@@ -41,6 +42,15 @@ type SecretsDriver struct {
 	webInterface         *monitoring.WebInterface
 	dopplerWebhookServer *dopplerwebhook.Server
 	webhookServer        *vaultwebhook.Server
+}
+
+type dockerClient interface {
+	SecretList(context.Context, swarm.SecretListOptions) ([]swarm.Secret, error)
+	ServiceList(context.Context, swarm.ServiceListOptions) ([]swarm.Service, error)
+	SecretCreate(context.Context, swarm.SecretSpec) (swarm.SecretCreateResponse, error)
+	SecretRemove(context.Context, string) error
+	ServiceUpdate(context.Context, string, swarm.Version, swarm.ServiceSpec, swarm.ServiceUpdateOptions) (swarm.ServiceUpdateResponse, error)
+	Close() error
 }
 
 // SecretsConfig holds the configuration for the multi-provider driver
@@ -570,8 +580,8 @@ func (d *SecretsDriver) rotateSecret(ctx context.Context, secretInfo *providers.
 		return fmt.Errorf("failed to transform updated secret: %w", err)
 	}
 
-	// Update Docker secret (this now handles service updates internally)
-	if err := d.updateDockerSecret(ctx, secretInfo.DockerSecretName, newValue); err != nil {
+	// Update Docker secret (this now handles service updates internally).
+	if err := d.updateDockerSecret(ctx, secretInfo, newValue); err != nil {
 		return fmt.Errorf("failed to update docker secret: %w", err)
 	}
 
@@ -589,10 +599,14 @@ func (d *SecretsDriver) rotateSecret(ctx context.Context, secretInfo *providers.
 	return nil
 }
 
-// updateDockerSecret creates a new version of the Docker secret
-func (d *SecretsDriver) updateDockerSecret(ctx context.Context, secretName string, newValue []byte) error {
+// updateDockerSecret creates a new version of the Docker secret.
+func (d *SecretsDriver) updateDockerSecret(ctx context.Context, secretInfo *providers.SecretInfo, newValue []byte) error {
 	dockerCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
+	secretName := secretInfo.DockerSecretName
+	d.trackerMutex.RLock()
+	serviceNames := slices.Clone(secretInfo.ServiceNames)
+	d.trackerMutex.RUnlock()
 
 	// List existing secrets to find the one to update
 	secrets, err := d.dockerClient.SecretList(dockerCtx, swarm.SecretListOptions{})
@@ -600,16 +614,14 @@ func (d *SecretsDriver) updateDockerSecret(ctx context.Context, secretName strin
 		return fmt.Errorf("failed to list secrets: %w", err)
 	}
 
-	var existingSecret *swarm.Secret
-	for _, secret := range secrets {
-		if secret.Spec.Name == secretName {
-			existingSecret = &secret
-			break
-		}
+	services, err := d.dockerClient.ServiceList(ctx, swarm.ServiceListOptions{})
+	if err != nil {
+		return fmt.Errorf("failed to list services while finding secret %s: %v", secretName, err)
 	}
 
-	if existingSecret == nil {
-		return fmt.Errorf("secret %s not found", secretName)
+	existingSecret, err := findActiveSecret(secrets, services, secretName, serviceNames)
+	if err != nil {
+		return err
 	}
 
 	// Generate a unique name for the new secret version
@@ -632,7 +644,7 @@ func (d *SecretsDriver) updateDockerSecret(ctx context.Context, secretName strin
 
 	log.Infof("Created new version of secret %s with name %s and ID: %s", secretName, newSecretName, createResponse.ID)
 
-	// Update all services that use this secret to point to the new version
+	// Update all services that use this secret to point to the new version.
 	if err := d.updateServicesSecretReference(ctx, secretName, existingSecret.ID, newSecretName, createResponse.ID); err != nil {
 		// Rollback must still run when shutdown cancels reconciliation.
 		cleanupCtx, cleanupCancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
@@ -643,13 +655,56 @@ func (d *SecretsDriver) updateDockerSecret(ctx context.Context, secretName strin
 		return fmt.Errorf("failed to update services to use new secret: %w", err)
 	}
 
-	// Remove the old secret only after services are updated
+	// Remove the old secret only after services are updated.
 	if err := d.dockerClient.SecretRemove(dockerCtx, existingSecret.ID); err != nil {
 		log.Warnf("Failed to remove old secret version %s: %v", existingSecret.ID, err)
 		// Don't return error as the new secret was created and services updated successfully
 	}
 
 	return nil
+}
+
+func findActiveSecret(
+	secrets []swarm.Secret,
+	services []swarm.Service,
+	secretName string,
+	serviceNames []string,
+) (*swarm.Secret, error) {
+	prefix := secretName + "-"
+	candidates := make(map[string]*swarm.Secret)
+	for i := range secrets {
+		if secrets[i].Spec.Name == secretName {
+			candidates[secrets[i].ID] = &secrets[i]
+			continue
+		}
+		suffix, found := strings.CutPrefix(secrets[i].Spec.Name, prefix)
+		version, err := strconv.ParseInt(suffix, 10, 64)
+		if !found || err != nil || version <= 0 || strconv.FormatInt(version, 10) != suffix {
+			continue
+		}
+		candidates[secrets[i].ID] = &secrets[i]
+	}
+
+	var active *swarm.Secret
+	for _, service := range services {
+		if !slices.Contains(serviceNames, service.Spec.Name) || service.Spec.TaskTemplate.ContainerSpec == nil {
+			continue
+		}
+		for _, ref := range service.Spec.TaskTemplate.ContainerSpec.Secrets {
+			if ref == nil || candidates[ref.SecretID] == nil {
+				continue
+			}
+			if active != nil && active.ID != ref.SecretID {
+				return nil, fmt.Errorf("multiple active versions found for secret %s", secretName)
+			}
+			active = candidates[ref.SecretID]
+		}
+	}
+
+	if active != nil {
+		return active, nil
+	}
+	return nil, fmt.Errorf("no active version found for secret %s", secretName)
 }
 
 // updateServicesSecretReference updates all services to use the new secret version
@@ -663,7 +718,7 @@ func (d *SecretsDriver) updateServicesSecretReference(ctx context.Context, oldSe
 		return fmt.Errorf("failed to list services: %w", err)
 	}
 
-	var updatedServices []string
+	var updatedServices []serviceRollback
 
 	for _, service := range services {
 		// Check if service uses this secret and update the reference.
@@ -683,18 +738,172 @@ func (d *SecretsDriver) updateServicesSecretReference(ctx context.Context, oldSe
 			updatedSecrets,
 		)
 		if needsUpdate {
-			if err := d.applyServiceSecretUpdate(ctx, service, updatedSecrets); err != nil {
+			originalRotationLabel, hadRotationLabel := service.Spec.Labels["vault.secret.rotated"]
+			appliedRotationLabel, err := d.applyServiceSecretUpdate(ctx, service, updatedSecrets)
+			rollback := serviceRollback{
+				id:                    service.ID,
+				name:                  service.Spec.Name,
+				originalSecrets:       cloneMatchingSecretReferences(containerSpec.Secrets, oldSecretName, oldSecretID),
+				originalRotationLabel: originalRotationLabel,
+				hadRotationLabel:      hadRotationLabel,
+				appliedRotationLabel:  appliedRotationLabel,
+				newSecretID:           newSecretID,
+			}
+			if err != nil {
+				if rollbackErr := d.rollbackServiceUpdates(append(updatedServices, rollback)); rollbackErr != nil {
+					return fmt.Errorf("%w; failed to roll back partial service updates: %v", err, rollbackErr)
+				}
 				return err
 			}
-			updatedServices = append(updatedServices, service.Spec.Name)
+			updatedServices = append(updatedServices, rollback)
 		}
 	}
 
 	if len(updatedServices) > 0 {
-		log.Infof("Updated services to use new secret %s: %v", newSecretName, updatedServices)
+		updatedServiceNames := make([]string, len(updatedServices))
+		for i := range updatedServices {
+			updatedServiceNames[i] = updatedServices[i].name
+		}
+		log.Infof("Updated services to use new secret %s: %v", newSecretName, updatedServiceNames)
+		return nil
+	}
+	return fmt.Errorf("no services reference secret %s", oldSecretName)
+}
+
+type serviceRollback struct {
+	id                    string
+	name                  string
+	originalSecrets       []*swarm.SecretReference
+	originalRotationLabel string
+	hadRotationLabel      bool
+	appliedRotationLabel  string
+	newSecretID           string
+}
+
+func (d *SecretsDriver) rollbackServiceUpdates(updatedServices []serviceRollback) error {
+	if len(updatedServices) == 0 {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	services, err := d.dockerClient.ServiceList(ctx, swarm.ServiceListOptions{})
+	if err != nil {
+		return fmt.Errorf("list services for rollback: %w", err)
 	}
 
-	return nil
+	currentByID := make(map[string]swarm.Service, len(services))
+	for _, service := range services {
+		currentByID[service.ID] = service
+	}
+
+	var rollbackErrors []error
+	for i := len(updatedServices) - 1; i >= 0; i-- {
+		rollback := updatedServices[i]
+		current, found := currentByID[rollback.id]
+		if !found {
+			rollbackErrors = append(rollbackErrors, fmt.Errorf("service %s no longer exists", rollback.name))
+			continue
+		}
+		if current.Spec.TaskTemplate.ContainerSpec == nil {
+			rollbackErrors = append(rollbackErrors, fmt.Errorf("service %s has no container spec", rollback.name))
+			continue
+		}
+
+		rollbackSpec := cloneServiceSpec(current.Spec)
+		restoredSecrets, secretsChanged, err := restoreSecretReferences(
+			current.Spec.TaskTemplate.ContainerSpec.Secrets,
+			rollback.originalSecrets,
+			rollback.newSecretID,
+		)
+		if err != nil {
+			rollbackErrors = append(rollbackErrors, fmt.Errorf("restore service %s secrets: %w", rollback.name, err))
+			continue
+		}
+		if secretsChanged {
+			rollbackSpec.TaskTemplate.ContainerSpec.Secrets = restoredSecrets
+		}
+
+		labelChanged := false
+		if rollbackSpec.Labels["vault.secret.rotated"] == rollback.appliedRotationLabel {
+			if rollback.hadRotationLabel {
+				rollbackSpec.Labels["vault.secret.rotated"] = rollback.originalRotationLabel
+			} else {
+				delete(rollbackSpec.Labels, "vault.secret.rotated")
+			}
+			labelChanged = true
+		}
+		if !secretsChanged && !labelChanged {
+			continue
+		}
+
+		response, err := d.dockerClient.ServiceUpdate(
+			ctx,
+			rollback.id,
+			current.Version,
+			rollbackSpec,
+			swarm.ServiceUpdateOptions{},
+		)
+		if err != nil {
+			rollbackErrors = append(rollbackErrors, fmt.Errorf("restore service %s: %w", rollback.name, err))
+			continue
+		}
+		if len(response.Warnings) > 0 {
+			log.Warnf("Service rollback warnings for %s: %v", rollback.name, response.Warnings)
+		}
+	}
+
+	return errors.Join(rollbackErrors...)
+}
+
+func cloneMatchingSecretReferences(secretRefs []*swarm.SecretReference, secretName, secretID string) []*swarm.SecretReference {
+	var matching []*swarm.SecretReference
+	for _, secretRef := range secretRefs {
+		if secretReferenceMatches(secretRef, secretName, secretID) {
+			matching = append(matching, cloneSecretReference(secretRef))
+		}
+	}
+	return matching
+}
+
+func restoreSecretReferences(
+	currentRefs []*swarm.SecretReference,
+	originalRefs []*swarm.SecretReference,
+	newSecretID string,
+) ([]*swarm.SecretReference, bool, error) {
+	restored := cloneSecretReferences(currentRefs)
+	used := make([]bool, len(originalRefs))
+	changed := false
+	for i, currentRef := range currentRefs {
+		if !secretReferenceMatches(currentRef, "", newSecretID) {
+			continue
+		}
+		originalIndex := -1
+		for j, originalRef := range originalRefs {
+			if !used[j] && sameSecretTarget(currentRef.File, originalRef.File) {
+				originalIndex = j
+				break
+			}
+		}
+		if originalIndex == -1 {
+			return nil, false, fmt.Errorf("no original reference for target used by secret %s", newSecretID)
+		}
+		restored[i] = cloneSecretReference(originalRefs[originalIndex])
+		used[originalIndex] = true
+		changed = true
+	}
+	return restored, changed, nil
+}
+
+func sameSecretTarget(first, second *swarm.SecretReferenceFileTarget) bool {
+	if first == nil || second == nil {
+		return first == nil && second == nil
+	}
+	return first.Name == second.Name && first.UID == second.UID && first.GID == second.GID && first.Mode == second.Mode
+}
+
+func secretReferenceMatches(secretRef *swarm.SecretReference, secretName, secretID string) bool {
+	return secretRef != nil && ((secretID != "" && secretRef.SecretID == secretID) || (secretName != "" && secretRef.SecretName == secretName))
 }
 
 func buildUpdatedSecretReferences(
@@ -711,7 +920,7 @@ func buildUpdatedSecretReferences(
 			continue
 		}
 
-		if (oldSecretID != "" && secretRef.SecretID == oldSecretID) || secretRef.SecretName == oldSecretName {
+		if secretReferenceMatches(secretRef, oldSecretName, oldSecretID) {
 			// Update to use the new secret name and ID.
 			updatedSecrets[i] = &swarm.SecretReference{
 				File:       secretRef.File,
@@ -732,11 +941,11 @@ func (d *SecretsDriver) applyServiceSecretUpdate(
 	ctx context.Context,
 	service swarm.Service,
 	updatedSecrets []*swarm.SecretReference,
-) error {
-	serviceSpec := service.Spec
+) (string, error) {
+	serviceSpec := cloneServiceSpec(service.Spec)
 	if serviceSpec.TaskTemplate.ContainerSpec == nil {
 		log.Warnf("Skipping secret update for service %s: TaskTemplate.ContainerSpec is nil", service.Spec.Name)
-		return nil
+		return "", nil
 	}
 
 	// Update service with new secret references.
@@ -747,18 +956,50 @@ func (d *SecretsDriver) applyServiceSecretUpdate(
 	}
 
 	// Add/update a label to force the update.
-	serviceSpec.Labels["vault.secret.rotated"] = fmt.Sprintf("%d", time.Now().Unix())
+	rotationLabel := fmt.Sprintf("%d", time.Now().UnixNano())
+	serviceSpec.Labels["vault.secret.rotated"] = rotationLabel
 
 	updateResponse, err := d.dockerClient.ServiceUpdate(ctx, service.ID, service.Version, serviceSpec, swarm.ServiceUpdateOptions{})
 	if err != nil {
-		return fmt.Errorf("failed to update service %s: %w", service.Spec.Name, err)
+		return rotationLabel, fmt.Errorf("failed to update service %s: %w", service.Spec.Name, err)
 	}
 
 	if len(updateResponse.Warnings) > 0 {
 		log.Warnf("Service update warnings for %s: %v", service.Spec.Name, updateResponse.Warnings)
 	}
 
-	return nil
+	return rotationLabel, nil
+}
+
+func cloneServiceSpec(spec swarm.ServiceSpec) swarm.ServiceSpec {
+	cloned := spec
+	cloned.Labels = maps.Clone(spec.Labels)
+	if spec.TaskTemplate.ContainerSpec != nil {
+		containerSpec := *spec.TaskTemplate.ContainerSpec
+		containerSpec.Secrets = cloneSecretReferences(spec.TaskTemplate.ContainerSpec.Secrets)
+		cloned.TaskTemplate.ContainerSpec = &containerSpec
+	}
+	return cloned
+}
+
+func cloneSecretReferences(secretRefs []*swarm.SecretReference) []*swarm.SecretReference {
+	cloned := make([]*swarm.SecretReference, len(secretRefs))
+	for i, secretRef := range secretRefs {
+		cloned[i] = cloneSecretReference(secretRef)
+	}
+	return cloned
+}
+
+func cloneSecretReference(secretRef *swarm.SecretReference) *swarm.SecretReference {
+	if secretRef == nil {
+		return nil
+	}
+	cloned := *secretRef
+	if secretRef.File != nil {
+		file := *secretRef.File
+		cloned.File = &file
+	}
+	return &cloned
 }
 
 // Stop gracefully stops the monitoring and cleans up resources
