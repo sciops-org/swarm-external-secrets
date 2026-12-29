@@ -72,3 +72,10 @@ unexplained, duplicative, or unnecessarily broad.
 Agents may inspect repository state and run read-only Git commands such as
 `git status`, `git diff`, and `git log`. They may make local changes and run
 the requested checks, subject to the review checkpoint above.
+
+## New provider tests
+
+Put unit tests beside the adapter in `providers/<provider>_test.go`. If you
+add logic in `internal/<provider>/`, keep its Go tests there too. Put
+integration and Swarm smoke test scripts in `scripts/tests/`, for example
+`scripts/tests/smoke-test-<provider>.sh`.

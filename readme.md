@@ -29,8 +29,6 @@ covers listener setup, signed requests, retries, and CI smoke-test coverage.
 Webhook mode requires a separate event sender; the current SHA-256 validator
 has a known compatibility gap with HCP's SHA-512 signatures.
 
-## Supported Providers
-
 ## Features
 
 - **Multi-Provider Support**: HashiCorp Vault, AWS Secrets Manager, Azure Key Vault, OpenBao, OCI Vault, Infisical, Doppler, Bitwarden Secrets Manager (optional build)
@@ -42,9 +40,9 @@ has a known compatibility gap with HCP's SHA-512 signatures.
 - **Production Ready**: Includes proper error handling, logging, cleanup, and monitoring
 - **Backward Compatible**: Existing Vault configurations continue to work unchanged
 
-## New: Multi-Provider Support
+## Choose a provider
 
-The plugin now supports multiple secret providers. Configure with `SECRETS_PROVIDER` environment variable:
+Set `SECRETS_PROVIDER` while the plugin is disabled. Pick one provider per instance.
 
 ```bash
 # HashiCorp Vault (default)
@@ -74,7 +72,8 @@ docker plugin set swarm-external-secrets:bitwarden SECRETS_PROVIDER=bitwarden \
   spire-agent-socket.source=/run/ses-bitwarden BITWARDEN_ACCESS_TOKEN_FILE=/run/host/token
 ```
 
-For multi-instance usage (for example, Vault + OpenBao with separate plugin names in Swarm), see [`docs/multi-provider.md`](./docs/multi-provider.md).
+The [multi-provider guide](https://sciops-org.github.io/swarm-external-secrets/multi-provider/)
+shows how to run Vault and OpenBao side by side.
 
 
 ## New: Real-time Monitoring
@@ -95,20 +94,24 @@ docker plugin set swarm-external-secrets:latest \
 
 ## Installation
 
-1. Build and enable the plugin:
-   ```bash
-   ./scripts/build.sh
-   ```
+1. Build the default plugin.
 
-2. Configure the plugin:
-   ```bash
-   docker plugin set swarm-external-secrets:latest \
-       VAULT_ADDR="https://your-vault-server:8200" \
-       VAULT_AUTH_METHOD="token" \
-       VAULT_TOKEN="your-vault-token" \
-       LOG_LEVEL="4" \
-       ENABLE_ROTATION="true"
-   ```
+    ```bash
+    ./scripts/build.sh
+    ```
+
+2. Configure and enable the plugin. This example uses Vault.
+
+    ```bash
+    sudo mkdir -p /run/swarm-external-secrets
+    docker plugin set swarm-external-secrets:latest \
+        VAULT_ADDR="https://your-vault-server:8200" \
+        VAULT_AUTH_METHOD="token" \
+        VAULT_TOKEN="your-vault-token" \
+        LOG_LEVEL="4" \
+        ENABLE_ROTATION="true"
+    docker plugin enable swarm-external-secrets:latest
+    ```
 
 3. Use in docker-compose.yml:
 
@@ -207,6 +210,8 @@ docker plugin set swarm-external-secrets:latest \
    docker plugin set swarm-external-secrets:latest \
      PLUGIN_LOG_PATH="$PWD/logs/plugin.log"
    ```
+
+## Supported Providers
 
 | Provider | Status | Authentication | Rotation |
 |----------|--------|---------------|----------|
