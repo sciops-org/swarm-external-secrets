@@ -1,51 +1,50 @@
 # Bitwarden Secrets Manager
 
-The experimental Bitwarden provider uses the [official Go SDK](https://github.com/bitwarden/sdk-go/tree/v2.1.0)
-inside the plugin. It authenticates directly to Bitwarden Secrets Manager
-and reads one secret by UUID. The Docker secret name may differ from the
-Bitwarden key. The provider preserves the whole value, including JSON,
-spaces and newlines.
+This experimental provider reads secrets by UUID with the [Bitwarden Go SDK](https://github.com/bitwarden/sdk-go/tree/v2.1.0).
+Swarm mounts the whole value, including JSON, spaces and newlines. The
+Docker secret name can differ from the Bitwarden key.
 
 ## Build the plugin
 
-The default release is CGO-free and omits Bitwarden. The SDK uses a native
-library through [CGO](https://github.com/bitwarden/sdk-go/blob/v2.1.0/INSTRUCTIONS.md).
-Review the [SDK license](https://github.com/bitwarden/sdk-go/blob/v2.1.0/LICENSE.txt#L40-L68)
-for your use and any redistribution of an SDK-enabled build.
+The standard build includes the Bitwarden SDK. It [requires CGO](https://github.com/bitwarden/sdk-go/blob/v2.1.0/INSTRUCTIONS.md).
+Docker installs the C compiler for you. To run `go build .` locally, use
+Go 1.25 or later with CGO enabled and a C compiler installed.
 
-On each Linux Swarm manager, run this from a clean checkout with Docker
-BuildKit. The script builds the image and creates a disabled local plugin.
+Keep builds local while we confirm redistribution terms under the
+[SDK license](https://github.com/bitwarden/sdk-go/blob/v2.1.0/LICENSE.txt#L45-L68).
+
+On each Linux Swarm manager, run this from the root of a clean checkout.
+It creates a local plugin and leaves it disabled until you configure it.
 
 ```sh
-BITWARDEN=true bash scripts/build-plugin.sh ses-build:bitwarden swarm-external-secrets:bitwarden
+bash scripts/build-plugin.sh ses-build:bitwarden swarm-external-secrets:bitwarden
 ```
 
-For a standalone image, use `docker build --build-arg BITWARDEN=true -t ses-build:bitwarden .`.
-For a Go build, use `CGO_ENABLED=1 go build -tags bitwarden .` with a C toolchain.
+To build just the image, run `docker build -t ses-build:bitwarden .`.
 
 ## Prepare each manager
 
-1. Create a [machine account](https://bitwarden.com/help/machine-accounts/)
-   with **Can read** on only the projects needed by the workloads. Anyone who
-   can deploy stacks with this driver can request any UUID the account can
-   read. Restrict deployment access accordingly.
-2. Create the plugin log directory and a separate private token directory.
+Give the [machine account](https://bitwarden.com/help/machine-accounts/)
+**Can read** access only to the projects your services need. Anyone who can
+deploy stacks with this driver can request any secret the account can read.
 
-    ```sh
-    sudo mkdir -p /run/swarm-external-secrets
-    sudo install -d -m 0700 /run/ses-bitwarden
-    ```
+Keep the token separate from the shared plugin logs.
 
-3. Provision a [machine account access token](https://bitwarden.com/help/access-tokens/)
-   as a single line in `/run/ses-bitwarden/token` with mode `0600`. Recreate
-   the directories and token at boot. Keep the token out of labels, plugin
-   environment values, command arguments and the shared log directory.
+```sh
+sudo mkdir -p /run/swarm-external-secrets
+sudo install -d -m 0700 /run/ses-bitwarden
+```
+
+Store the [access token](https://bitwarden.com/help/access-tokens/) on one line
+in `/run/ses-bitwarden/token` with mode `0600`. Recreate the directories and
+token at boot. Keep the token out of labels, environment variables and command
+arguments.
 
 ## Configure the plugin
 
-The example narrows the existing read-only host mount to the credential
-directory. Its historical name is `spire-agent-socket`. No SPIRE agent is
-needed. The token path is the path **inside the plugin**.
+Mount only the token directory at `/run/host`. The read-only mount is named
+`spire-agent-socket`, but you don't need SPIRE. Use the path inside the
+plugin for `BITWARDEN_ACCESS_TOKEN_FILE`.
 
 ```sh
 docker plugin set swarm-external-secrets:bitwarden \
@@ -56,9 +55,9 @@ docker plugin set swarm-external-secrets:bitwarden \
   ENABLE_MONITORING=false
 ```
 
-For a different [region or self-hosted deployment](https://bitwarden.com/help/secrets-manager-kubernetes-operator/),
-set both HTTPS URLs with `docker plugin set` before enabling the plugin.
-Use only trusted endpoints. The identity service receives the login request.
+For the [EU region](https://bitwarden.com/help/server-geographies/) or a
+self-hosted server, set both URLs with `docker plugin set` before enabling
+the plugin. Use only trusted HTTPS endpoints. The identity server handles login.
 
 | Deployment | `BITWARDEN_API_URL` | `BITWARDEN_IDENTITY_URL` |
 | --- | --- | --- |
@@ -66,9 +65,8 @@ Use only trusted endpoints. The identity service receives the login request.
 | EU cloud | `https://api.bitwarden.eu` | `https://identity.bitwarden.eu` |
 | Self-hosted example | `https://bw.example.org/api` | `https://bw.example.org/identity` |
 
-The SDK verifies the server certificates. For a private CA, add its public
-root certificate to the plugin's CA bundle when building the plugin.
-Enable the plugin once the credentials and endpoints are in place.
+The SDK verifies server certificates. If you use a private CA, add its public
+root certificate to the plugin's CA bundle at build time.
 
 ```sh
 docker plugin enable swarm-external-secrets:bitwarden
@@ -76,9 +74,8 @@ docker plugin enable swarm-external-secrets:bitwarden
 
 ## Deploy a stack
 
-Replace the example UUID with the ID of a secret the machine account can
-read. Save the following as `stack.yml` and run
-`docker stack deploy -c stack.yml demo`.
+Save this as `stack.yml`. Set `bitwarden_secret_id` to the nonzero,
+hyphenated UUID of a secret the machine account can read.
 
 ```yaml
 version: "3.8"
@@ -96,28 +93,37 @@ secrets:
       secret_reuse: "false"
 ```
 
-The task receives `/run/secrets/db_password`. The label must be a nonzero
-hyphenated UUID. Name lookup, field selection, writes and automatic rotation
-are unsupported. With `secret_reuse: "false"`, new tasks request a fresh
-value. To pick up a change, roll the service with
-`docker service update --force demo_app`. Running tasks retain their files
-until replaced.
+Run `docker stack deploy -c stack.yml demo`. The app gets the secret at
+`/run/secrets/db_password`. Name lookups, field selection, writes and
+automatic rotation aren't supported.
 
-## Operations and testing
+With `secret_reuse: "false"`, new tasks fetch the latest value. Running
+tasks keep their copy until you replace them with
+`docker service update --force demo_app`.
 
-- Replace the token atomically in its directory. Each lookup opens the file,
-  creates an SDK client and logs in without persisting session state. The
-  first lookup checks credentials and permissions.
-- On authentication failure, check the token, region and TLS trust. On read
-  failure, check the UUID and project permissions. The plugin suppresses SDK
-  error details and returns no stale value on failure.
-- Swarm accepts 1 to 511,999 bytes per secret. The provider allows four
-  concurrent lookups. Queueing counts toward the 30-second timeout. A
-  native call already in progress can finish after the caller times out
-  and holds its slot until it returns.
-- Run `go test -race -tags bitwarden -run Bitwarden ./...` for provider and
-  driver tests. On a disposable Linux single-manager Swarm with Go and
-  OpenSSL, run `bash scripts/tests/smoke-test-bitwarden.sh` from the repository
-  root. The smoke test runs the SDK against local HTTPS identity and API
-  endpoints with synthetic credentials and encrypted fixtures. It checks
-  mounted bytes, token replacement and task rejection after a denied read.
+## Lookups and token changes
+
+At startup the plugin checks the URLs and token file. Each lookup reopens
+the file and logs in with a fresh SDK client without saving session state.
+To change tokens, replace the file atomically in the same directory.
+
+Check the token, region and CA bundle for login errors, or the UUID and
+project permissions for read errors. The plugin hides SDK error details
+and never returns a stale value on failure.
+
+Secrets must be 1 to 511,999 bytes. The 30-second timeout includes waiting
+for one of four lookup slots. A native call holds its slot until it returns,
+even after a timeout.
+
+## Tests
+
+The Bitwarden tests cover the reader, SDK and TLS verification.
+
+```sh
+go test -race -run Bitwarden .
+```
+
+On a disposable Linux single-manager Swarm with Go and OpenSSL, run
+`bash scripts/tests/smoke-test-bitwarden.sh`. It uses local HTTPS endpoints,
+synthetic credentials and encrypted fixtures to check the mounted bytes,
+token replacement and task rejection after a denied read.

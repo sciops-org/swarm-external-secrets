@@ -103,7 +103,7 @@
     },
     {
       "name": "SECRETS_PROVIDER",
-      "description": "Secrets provider type (vault, aws, gcp, azure, openbao, oci, infisical, doppler, bitwarden). Bitwarden requires BITWARDEN=true at build time.",
+      "description": "Secrets provider type (vault, aws, gcp, azure, openbao, oci, infisical, doppler, bitwarden)",
       "settable": ["value"]
     },
     {

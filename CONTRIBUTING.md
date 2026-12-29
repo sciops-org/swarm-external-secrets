@@ -43,6 +43,7 @@ Make sure the following tools are installed on your system:
 | Tool | Version | Purpose |
 |------|---------|---------|
 | [Go](https://go.dev/dl/) | ≥ 1.25 | Primary language |
+| GCC or Clang | System version | Local builds and tests use CGO for the Bitwarden SDK. Docker installs GCC for you. |
 | [Docker](https://docs.docker.com/get-docker/) | latest | Plugin build & testing |
 | [Makim](https://makim.readthedocs.io/) | latest | Task runner |
 | [Lefthook](https://github.com/evilmartians/lefthook) | latest | Git hooks manager |
@@ -125,7 +126,7 @@ This project uses [Makim](https://makim.readthedocs.io/) as a task runner. Commo
 
 | Task | Command | Description |
 |------|---------|-------------|
-| Build | `makim scripts.build` | Build the plugin image |
+| Build | `DOCKER_USERNAME= makim scripts.build` | Build the plugin locally |
 | Test plugin | `makim scripts.test` | Set up a local Vault test plugin |
 | Run | `makim scripts.run` | Start the plugin locally |
 | Deploy | `makim scripts.deploy` | Deploy to target environment |
@@ -154,17 +155,18 @@ This project uses [Makim](https://makim.readthedocs.io/) as a task runner. Commo
 
 ### Building the Plugin
 
+Clear `DOCKER_USERNAME` for the build so the script skips the registry push.
+
 ```bash
-makim scripts.build
+DOCKER_USERNAME= makim scripts.build
 # or directly:
-./scripts/build.sh
+DOCKER_USERNAME= ./scripts/build.sh
 ```
 
 ### Running Tests
 
-Run `go test -race ./...` from the repo root. The default suite includes
-the reader tests in `bitwarden_test.go`. See `docs/bitwarden.md` for the SDK
-and Swarm tests.
+Run `go test -race ./...` from the repo root. This includes the reader and
+SDK tests in `bitwarden_test.go`. See `docs/bitwarden.md` for the Swarm smoke test.
 
 `makim scripts.test` runs `scripts/test.sh`, which removes existing local
 plugin instances and sets up a Vault test plugin. Check the script's plugin
@@ -261,8 +263,7 @@ from `providers/interface.go`. A simple provider can stay in `providers/`.
 Move more complex logic into `internal/<provider>/` when it helps.
 For example, `providers/bitwarden.go` reads the `bitwarden_secret_id` label
 and wraps the Go SDK. `internal/bitwarden/reader.go` checks the UUID, reads
-the token file and handles timeouts. That lets us test the reader without
-the native SDK.
+the token file and handles timeouts. The reader tests use a stub client.
 
 In `providers/factory.go`, map the new `SECRETS_PROVIDER` value to your
 provider in `CreateProvider`. List it in `GetSupportedProviders` and describe

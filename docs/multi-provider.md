@@ -518,10 +518,12 @@ See [`docs/infisical.md`](./infisical.md) for machine-identity setup and usage d
 
 ### 9. Bitwarden Secrets Manager
 
-Build the optional Bitwarden plugin with `BITWARDEN=true bash scripts/build-plugin.sh ses-build:bitwarden swarm-external-secrets:bitwarden`.
-Set `SECRETS_PROVIDER=bitwarden` and point `BITWARDEN_ACCESS_TOKEN_FILE` at a
-machine account token inside the plugin. See the [Bitwarden guide](bitwarden.md)
-for the read-only mount, SDK license, regional endpoints and self-hosted deployments.
+Follow the [Bitwarden guide](bitwarden.md) to mount the machine account
+token read-only. With that mount, set `SECRETS_PROVIDER=bitwarden`
+and `BITWARDEN_ACCESS_TOKEN_FILE=/run/host/token`.
+
+The US cloud is the default. For EU or self-hosted deployments, set
+`BITWARDEN_API_URL` and `BITWARDEN_IDENTITY_URL` together to trusted HTTPS URLs.
 
 ---
 
@@ -632,8 +634,9 @@ secrets:
 
 One plugin instance can target multiple Infisical projects and environments using per-secret `infisical_project_id` and `infisical_environment` labels, provided its credentials can access those contexts. Use separate plugin instances only when credentials, isolation requirements, or fixed configuration must differ.
 
-
 ### Bitwarden Secrets Manager
+
+Replace the example UUID with the ID of a secret the machine account can read.
 
 ```yaml
 secrets:
@@ -772,9 +775,10 @@ secrets:
 - Use other providers for production workloads
 
 ### Bitwarden Secrets Manager
-- Reads the complete value by UUID with the official Bitwarden Go SDK.
-- Reopens the machine account token file for each read.
-- New tasks can request fresh values. Automatic rotation is disabled.
+
+Each lookup rereads the token file and returns the whole secret by UUID.
+There's no automatic rotation. With `secret_reuse: "false"`, new tasks get
+the latest value. Replace running tasks to pick up changes.
 
 ## Secret Reuse Control
 
