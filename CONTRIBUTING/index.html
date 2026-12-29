@@ -302,6 +302,8 @@
       
         
       
+        
+      
     
     
     
@@ -343,6 +345,34 @@
 
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../bitwarden/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bitwarden Secrets Manager
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
             
               
                 
@@ -1265,8 +1295,13 @@ This project is a Docker Swarm secrets plugin that integrates with HashiCorp Vau
 <tbody>
 <tr>
 <td><a href="https://go.dev/dl/">Go</a></td>
-<td>≥ 1.24</td>
+<td>≥ 1.25</td>
 <td>Primary language</td>
+</tr>
+<tr>
+<td>GCC or Clang</td>
+<td>System version</td>
+<td>Local builds and tests use CGO for the Bitwarden SDK. Docker installs GCC for you.</td>
 </tr>
 <tr>
 <td><a href="https://docs.docker.com/get-docker/">Docker</a></td>
@@ -1326,7 +1361,7 @@ This project is a Docker Swarm secrets plugin that integrates with HashiCorp Vau
 <h3 id="set-up-the-development-environment">Set Up the Development Environment<a class="headerlink" href="#set-up-the-development-environment" title="Permanent link">&para;</a></h3>
 <p>Set up the conda environment with all required dependencies (including Makim, MkDocs, and Go tools):
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>conda<span class="w"> </span>env<span class="w"> </span>create<span class="w"> </span>--file<span class="w"> </span>conda/dev.yaml
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>conda<span class="w"> </span>activate<span class="w"> </span>vault-swarm-plugin
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>conda<span class="w"> </span>activate<span class="w"> </span>swarm-external-secrets
 </code></pre></div></p>
 <p>Install Git hooks via the setup script (this configures Lefthook):
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>./setup-hooks.sh
@@ -1338,18 +1373,20 @@ This project is a Docker Swarm secrets plugin that integrates with HashiCorp Vau
 <div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>swarm-external-secrets/
 <a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>├── main.go            # Plugin entry point
 <a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>├── driver.go          # Core Docker secrets driver logic
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>├── utils.go           # Shared utility functions
-<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a>├── providers/         # Secret provider implementations
-<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>│   ├── vault/         # HashiCorp Vault / OpenBao
-<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a>│   ├── aws/           # AWS Secrets Manager
-<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a>│   └── azure/         # Azure Key Vault
-<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a>├── monitoring/        # Health &amp; metrics dashboard
-<a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a>├── scripts/           # Shell scripts for build, test, deploy
-<a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a>├── docs/              # Documentation sources
-<a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a>├── .makim.yaml        # Makim task definitions
-<a id="__codelineno-6-13" name="__codelineno-6-13" href="#__codelineno-6-13"></a>├── lefthook.yml       # Git hook definitions
-<a id="__codelineno-6-14" name="__codelineno-6-14" href="#__codelineno-6-14"></a>├── Dockerfile         # Plugin Docker image
-<a id="__codelineno-6-15" name="__codelineno-6-15" href="#__codelineno-6-15"></a>└── docker-compose.yml # Local development stack
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>├── config.json        # Docker plugin settings and mounts
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a>├── providers/         # Provider adapters (vault.go, aws.go, bitwarden.go, ...)
+<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>│   ├── interface.go   # SecretsProvider
+<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a>│   └── factory.go     # Provider registration
+<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a>├── internal/          # Shared helpers and backend logic
+<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a>│   ├── bitwarden/     # Bitwarden secret reader
+<a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a>│   └── vaultcompat/   # Shared Vault and OpenBao code
+<a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a>├── monitoring/        # Health &amp; metrics dashboard
+<a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a>├── scripts/           # Shell scripts for build, test, deploy
+<a id="__codelineno-6-13" name="__codelineno-6-13" href="#__codelineno-6-13"></a>├── docs/              # Documentation sources
+<a id="__codelineno-6-14" name="__codelineno-6-14" href="#__codelineno-6-14"></a>├── .makim.yaml        # Makim task definitions
+<a id="__codelineno-6-15" name="__codelineno-6-15" href="#__codelineno-6-15"></a>├── lefthook.yml       # Git hook definitions
+<a id="__codelineno-6-16" name="__codelineno-6-16" href="#__codelineno-6-16"></a>├── Dockerfile         # Plugin Docker image
+<a id="__codelineno-6-17" name="__codelineno-6-17" href="#__codelineno-6-17"></a>└── docker-compose.yml # Local development stack
 </code></pre></div>
 <hr />
 <h2 id="development-workflow">Development Workflow<a class="headerlink" href="#development-workflow" title="Permanent link">&para;</a></h2>
@@ -1366,13 +1403,13 @@ This project is a Docker Swarm secrets plugin that integrates with HashiCorp Vau
 <tbody>
 <tr>
 <td>Build</td>
-<td><code>makim scripts.build</code></td>
-<td>Build the plugin image</td>
+<td><code>DOCKER_USERNAME= makim scripts.build</code></td>
+<td>Build the plugin locally</td>
 </tr>
 <tr>
-<td>Test</td>
+<td>Test plugin</td>
 <td><code>makim scripts.test</code></td>
-<td>Run all tests</td>
+<td>Set up a local Vault test plugin</td>
 </tr>
 <tr>
 <td>Run</td>
@@ -1459,34 +1496,36 @@ This project is a Docker Swarm secrets plugin that integrates with HashiCorp Vau
 <p><strong>Tip:</strong> To skip hooks in an emergency, use <code>git commit --no-verify</code>. Please do not make this a habit.</p>
 </blockquote>
 <h3 id="building-the-plugin">Building the Plugin<a class="headerlink" href="#building-the-plugin" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>makim<span class="w"> </span>scripts.build
+<p>Clear <code>DOCKER_USERNAME</code> for the build so the script skips the registry push.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="nv">DOCKER_USERNAME</span><span class="o">=</span><span class="w"> </span>makim<span class="w"> </span>scripts.build
 <a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="c1"># or directly:</span>
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>./scripts/build.sh
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="nv">DOCKER_USERNAME</span><span class="o">=</span><span class="w"> </span>./scripts/build.sh
 </code></pre></div>
 <h3 id="running-tests">Running Tests<a class="headerlink" href="#running-tests" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>makim<span class="w"> </span>scripts.test
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="c1"># or directly:</span>
-<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>./scripts/test.sh
-</code></pre></div>
+<p>Run <code>go test -race ./...</code> from the repo root. This includes the reader and
+SDK tests in <code>bitwarden_test.go</code>. See <code>docs/bitwarden.md</code> for the Swarm smoke test.</p>
+<p><code>makim scripts.test</code> runs <code>scripts/test.sh</code>, which removes existing local
+plugin instances and sets up a Vault test plugin. Check the script's plugin
+names and Vault settings before using it.</p>
 <h3 id="linting">Linting<a class="headerlink" href="#linting" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>makim<span class="w"> </span>scripts.linter
-<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="c1"># or run golangci-lint directly:</span>
-<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>golangci-lint<span class="w"> </span>run<span class="w"> </span>./...<span class="w"> </span>--timeout<span class="w"> </span>10m
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>makim<span class="w"> </span>scripts.linter
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="c1"># or run golangci-lint directly:</span>
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>golangci-lint<span class="w"> </span>run<span class="w"> </span>./...<span class="w"> </span>--timeout<span class="w"> </span>10m
 </code></pre></div>
 <hr />
 <h2 id="submitting-a-pull-request">Submitting a Pull Request<a class="headerlink" href="#submitting-a-pull-request" title="Permanent link">&para;</a></h2>
 <ol>
 <li><strong>Keep <code>main</code> up to date:</strong></li>
 </ol>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>git<span class="w"> </span>fetch<span class="w"> </span>upstream
-<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>git<span class="w"> </span>rebase<span class="w"> </span>upstream/main
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>git<span class="w"> </span>fetch<span class="w"> </span>upstream
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>git<span class="w"> </span>rebase<span class="w"> </span>upstream/main
 </code></pre></div>
 <ol>
 <li><strong>Create a feature branch</strong> with a descriptive name:</li>
 </ol>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>git<span class="w"> </span>checkout<span class="w"> </span>-b<span class="w"> </span>feat/add-gcp-provider
-<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="c1"># or</span>
-<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a>git<span class="w"> </span>checkout<span class="w"> </span>-b<span class="w"> </span>fix/vault-rotation-timeout
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>git<span class="w"> </span>checkout<span class="w"> </span>-b<span class="w"> </span>feat/add-gcp-provider
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="c1"># or</span>
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>git<span class="w"> </span>checkout<span class="w"> </span>-b<span class="w"> </span>fix/vault-rotation-timeout
 </code></pre></div>
 <ol>
 <li>
@@ -1496,7 +1535,7 @@ This project is a Docker Swarm secrets plugin that integrates with HashiCorp Vau
 <p><strong>Ensure all checks pass locally:</strong></p>
 </li>
 </ol>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>makim<span class="w"> </span>ci.all
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>makim<span class="w"> </span>ci.all
 </code></pre></div>
 <ol>
 <li><strong>Commit your changes.</strong> Write clear, concise commit messages in the imperative mood:</li>
@@ -1534,7 +1573,7 @@ for every submitted line. Before submitting an AI-assisted contribution:</p>
 <p>Any AI coding agent may post PR review comments on behalf of a contributor or
 maintainer who requests the review, including review summaries, inline comments,
 and review-thread replies, under the authorization rules in
-<a href="AGENTS.md"><code>AGENTS.md</code></a>. That person remains responsible for the review content.
+<a href="https://github.com/sciops-org/swarm-external-secrets/blob/main/AGENTS.md"><code>AGENTS.md</code></a>. That person remains responsible for the review content.
 Agents must not push branches, open or merge pull requests, post issues or
 unrelated comments, or create releases. The full requirements for agents,
 review credentials, and AI-assisted work are in <code>AGENTS.md</code>.</p>
@@ -1543,26 +1582,39 @@ duplicative, excessively broad, or generated and submitted without meaningful
 human involvement.</p>
 <hr />
 <h2 id="adding-a-new-provider">Adding a New Provider<a class="headerlink" href="#adding-a-new-provider" title="Permanent link">&para;</a></h2>
-<p>To add support for a new secret backend:</p>
-<ol>
-<li>Create a new package under <code>providers/&lt;provider-name&gt;/</code>.</li>
-<li>Implement the provider interface expected by <code>driver.go</code>.</li>
-<li>Register the provider in <code>driver.go</code> with the appropriate <code>SECRETS_PROVIDER</code> value.</li>
-<li>Add configuration documentation to <code>docs/MULTI_PROVIDER.md</code>.</li>
-<li>Add integration tests in <code>scripts/test.sh</code> or a dedicated test script.</li>
-<li>Update the provider table in <a href="readme.md"><code>readme.md</code></a>.</li>
-</ol>
+<p>First, check the provider's docs for an official Go SDK. See how it handles
+authentication and secret reads, and check its build requirements and license.
+Prefer the SDK when it fits. If there's no suitable SDK, try calling the
+provider's documented API directly and explain why in your PR.</p>
+<p>Put the adapter in <code>providers/&lt;provider&gt;.go</code> and implement <code>SecretsProvider</code>
+from <code>providers/interface.go</code>. A simple provider can stay in <code>providers/</code>.</p>
+<p>Move more complex logic into <code>internal/&lt;provider&gt;/</code> when it helps.
+For example, <code>providers/bitwarden.go</code> reads the <code>bitwarden_secret_id</code> label
+and wraps the Go SDK. <code>internal/bitwarden/reader.go</code> checks the UUID, reads
+the token file and handles timeouts. The reader tests use a stub client.</p>
+<p>In <code>providers/factory.go</code>, map the new <code>SECRETS_PROVIDER</code> value to your
+provider in <code>CreateProvider</code>. List it in <code>GetSupportedProviders</code> and describe
+its auth methods and settings in <code>GetProviderInfo</code>.</p>
+<p>Update the <code>SECRETS_PROVIDER</code> description in <code>config.json</code>. Add new plugin
+settings to <code>env</code> with <code>"settable": ["value"]</code>. The driver already passes
+the environment to <code>Initialize</code>.</p>
+<p>Test successful reads and failures beside the adapter in
+<code>providers/&lt;provider&gt;_test.go</code>. Keep Go tests for <code>internal/&lt;provider&gt;/</code>
+in that directory. Put integration and Swarm smoke test scripts in
+<code>scripts/tests/</code>. See <code>scripts/tests/smoke-test-bitwarden.sh</code> for an example.</p>
+<p>Show the settings and labels in <code>docs/multi-provider.md</code> and update the
+provider table in <code>readme.md</code>.</p>
 <hr />
 <h2 id="documentation">Documentation<a class="headerlink" href="#documentation" title="Permanent link">&para;</a></h2>
 <p>Documentation source files live in the <a href="https://github.com/sciops-org/swarm-external-secrets/tree/main/docs">docs directory</a> and are built with <a href="https://squidfunk.github.io/mkdocs-material/">MkDocs Material</a>.</p>
 <p>To preview the docs locally, activate the conda environment first, then serve the docs:
-<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>conda<span class="w"> </span>activate<span class="w"> </span>swarm-external-secrets
-<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>mkdocs<span class="w"> </span>serve
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>conda<span class="w"> </span>activate<span class="w"> </span>swarm-external-secrets
+<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>mkdocs<span class="w"> </span>serve
 </code></pre></div></p>
 <p>When contributing documentation:
 - Keep language clear and concise.
 - Include working code snippets where possible.
-- Update the relevant guide (<code>MULTI_PROVIDER.md</code>, <code>MONITORING.md</code>, <code>ROTATION.md</code>, etc.) when changing behaviour.</p>
+- Update the relevant guide (<code>docs/multi-provider.md</code>, <code>docs/monitoring.md</code>, <code>docs/rotation.md</code>, etc.) when changing behaviour.</p>
 <hr />
 <h2 id="google-summer-of-code-2026">Google Summer of Code 2026<a class="headerlink" href="#google-summer-of-code-2026" title="Permanent link">&para;</a></h2>
 <p><strong>swarm-external-secrets</strong> is participating in <a href="https://summerofcode.withgoogle.com/">Google Summer of Code 2026</a> under <a href="http://opensciencelabs.org/">OpenScienceLabs</a>.</p>
@@ -1574,7 +1626,7 @@ human involvement.</p>
 <li><strong>Authentic Contribution:</strong> We expect all contributions , from proposal writing to final code to be the result of your own learning and critical thinking. While AI can be a supportive tool for debugging or boilerplate, it must not be the "author" of your work.</li>
 <li><strong>Zero-Value Submissions:</strong> Simply feeding a prompt to an AI and posting the output (whether as a code change, documentation update, or issue comment) is considered low-value and will be rejected. Contributions must include value added through your own technical competency and understanding of the project context.</li>
 <li><strong>Human-in-the-Loop:</strong> If you use generative AI as an aid, you must fully understand every change you submit. You are expected to explain the rationale behind your technical decisions during code reviews. If you cannot explain why a specific approach was taken, the contribution will not be accepted.</li>
-<li><strong>Prohibition of Automated Submissions:</strong> The use of automated AI agents, bots, or scripts to submit issues or pull requests is strictly forbidden. AI agents may post PR review comments on behalf of a contributor or maintainer who requests the review, as authorized by <a href="AGENTS.md"><code>AGENTS.md</code></a>. Accounts using automated tools for prohibited submissions may be blocked and reported to the GSoC program administrators.</li>
+<li><strong>Prohibition of Automated Submissions:</strong> The use of automated AI agents, bots, or scripts to submit issues or pull requests is strictly forbidden. AI agents may post PR review comments on behalf of a contributor or maintainer who requests the review, as authorized by <a href="https://github.com/sciops-org/swarm-external-secrets/blob/main/AGENTS.md"><code>AGENTS.md</code></a>. Accounts using automated tools for prohibited submissions may be blocked and reported to the GSoC program administrators.</li>
 <li><strong>Disclosure:</strong> If AI was used significantly to assist in a contribution (e.g., to refactor a complex function), please disclose this in your pull request description. Transparency helps mentors provide better guidance.</li>
 <li><strong>Reviewer Capacity:</strong> Our mentors have limited bandwidth. To protect their capacity for human-to-human mentorship, we reserve the right to rigorously reject contributions that appear to be high-volume, AI-generated, or lack human verification.</li>
 </ul>

@@ -12,7 +12,7 @@
       
       
       
-        <link rel="next" href="doppler/">
+        <link rel="next" href="bitwarden/">
       
       
         
@@ -380,17 +380,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#supported-providers" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Supported Providers
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#features" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -402,10 +391,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#new-multi-provider-support" class="md-nav__link">
+  <a href="#choose-a-provider" class="md-nav__link">
     <span class="md-ellipsis">
       
-        New: Multi-Provider Support
+        Choose a provider
       
     </span>
   </a>
@@ -445,6 +434,17 @@
     <span class="md-ellipsis">
       
         Installation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#supported-providers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Supported Providers
       
     </span>
   </a>
@@ -519,6 +519,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#bitwarden-secrets-manager" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Bitwarden Secrets Manager
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#license" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -572,6 +583,8 @@
       
         
       
+        
+      
     
     
     
@@ -613,6 +626,34 @@
 
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="bitwarden/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bitwarden Secrets Manager
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
             
               
                 
@@ -1009,17 +1050,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#supported-providers" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Supported Providers
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#features" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1031,10 +1061,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#new-multi-provider-support" class="md-nav__link">
+  <a href="#choose-a-provider" class="md-nav__link">
     <span class="md-ellipsis">
       
-        New: Multi-Provider Support
+        Choose a provider
       
     </span>
   </a>
@@ -1074,6 +1104,17 @@
     <span class="md-ellipsis">
       
         Installation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#supported-providers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Supported Providers
       
     </span>
   </a>
@@ -1148,6 +1189,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#bitwarden-secrets-manager" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Bitwarden Secrets Manager
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#license" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1199,7 +1251,7 @@
 <h3 id="swarm-external-secrets">Swarm External Secrets<a class="headerlink" href="#swarm-external-secrets" title="Permanent link">&para;</a></h3>
 <p><a href="https://scorecard.dev/viewer/?uri=github.com/sciops-org/swarm-external-secrets"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/sciops-org/swarm-external-secrets/badge" /></a> <img alt="Discord" src="https://img.shields.io/discord/1476983394977054740?logo=discord&amp;color=blue" /> <a href="https://discord.gg/4NYdBu7bZy"><img alt="Join our Discord" src="https://img.shields.io/badge/Discord-Join%20Server-5865F2?logo=discord&amp;logoColor=white" /></a> <a href="https://deepwiki.com/sciops-org/swarm-external-secrets"><img alt="Ask DeepWiki" src="https://deepwiki.com/badge.svg" /></a></p>
 <hr />
-<p>A Docker Swarm secrets plugin that integrates with multiple secret management providers including HashiCorp Vault, AWS Secrets Manager, Azure Key Vault, OpenBao, OCI Vault, Infisical, and Doppler.</p>
+<p>A Docker Swarm secrets plugin that integrates with HashiCorp Vault, AWS Secrets Manager, Azure Key Vault, OpenBao, OCI Vault, Infisical, Doppler, and Bitwarden Secrets Manager.</p>
 <h3 id="updates">🚀 Updates<a class="headerlink" href="#updates" title="Permanent link">&para;</a></h3>
 <h4 id="google-summer-of-code-2026">🎓 Google Summer of Code 2026<a class="headerlink" href="#google-summer-of-code-2026" title="Permanent link">&para;</a></h4>
 <p>swarm-external-secrets is participating in Google Summer of Code 2026 incubated under the  organization <a href="http://opensciencelabs.org/">OpenScienceLabs</a>!</p>
@@ -1213,10 +1265,9 @@
 covers listener setup, signed requests, retries, and CI smoke-test coverage.
 Webhook mode requires a separate event sender; the current SHA-256 validator
 has a known compatibility gap with HCP's SHA-512 signatures.</p>
-<h2 id="supported-providers">Supported Providers<a class="headerlink" href="#supported-providers" title="Permanent link">&para;</a></h2>
 <h2 id="features">Features<a class="headerlink" href="#features" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>Multi-Provider Support</strong>: HashiCorp Vault, AWS Secrets Manager, Azure Key Vault, OpenBao, OCI Vault, Infisical, Doppler</li>
+<li><strong>Multi-Provider Support</strong>: HashiCorp Vault, AWS Secrets Manager, Azure Key Vault, OpenBao, OCI Vault, Infisical, Doppler, Bitwarden Secrets Manager</li>
 <li><strong>Multiple Auth Methods</strong>: Support for various authentication methods per provider</li>
 <li><strong>Automatic Secret Rotation</strong>: Monitor providers for changes and automatically update Docker secrets and services</li>
 <li><strong>Base64 Secret Decoding (HashiCorp Vault &amp; OpenBao)</strong>: Decode base64-encoded secrets (e.g. binary JKS/PKCS12 keystores) before delivery via <code>base64_decode: "true"</code> for HashiCorp Vault and OpenBao</li>
@@ -1225,8 +1276,8 @@ has a known compatibility gap with HCP's SHA-512 signatures.</p>
 <li><strong>Production Ready</strong>: Includes proper error handling, logging, cleanup, and monitoring</li>
 <li><strong>Backward Compatible</strong>: Existing Vault configurations continue to work unchanged</li>
 </ul>
-<h2 id="new-multi-provider-support">New: Multi-Provider Support<a class="headerlink" href="#new-multi-provider-support" title="Permanent link">&para;</a></h2>
-<p>The plugin now supports multiple secret providers. Configure with <code>SECRETS_PROVIDER</code> environment variable:</p>
+<h2 id="choose-a-provider">Choose a provider<a class="headerlink" href="#choose-a-provider" title="Permanent link">&para;</a></h2>
+<p>Set <code>SECRETS_PROVIDER</code> while the plugin is disabled. Pick one provider per instance.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="c1"># HashiCorp Vault (default)</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>docker<span class="w"> </span>plugin<span class="w"> </span><span class="nb">set</span><span class="w"> </span>swarm-external-secrets:latest<span class="w"> </span><span class="nv">SECRETS_PROVIDER</span><span class="o">=</span><span class="s2">"vault"</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
@@ -1248,7 +1299,8 @@ has a known compatibility gap with HCP's SHA-512 signatures.</p>
 <a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="c1"># Infisical</span>
 <a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>docker<span class="w"> </span>plugin<span class="w"> </span><span class="nb">set</span><span class="w"> </span>swarm-external-secrets:latest<span class="w"> </span><span class="nv">SECRETS_PROVIDER</span><span class="o">=</span><span class="s2">"infisical"</span>
 </code></pre></div>
-<p>For multi-instance usage (for example, Vault + OpenBao with separate plugin names in Swarm), see <a href="./docs/multi-provider.md"><code>docs/multi-provider.md</code></a>.</p>
+<p>The <a href="https://sciops-org.github.io/swarm-external-secrets/multi-provider/">multi-provider guide</a>
+shows how to run Vault and OpenBao side by side.</p>
 <h2 id="new-real-time-monitoring">New: Real-time Monitoring<a class="headerlink" href="#new-real-time-monitoring" title="Permanent link">&para;</a></h2>
 <p>Access the monitoring dashboard at <code>http://localhost:8080</code> (configurable port):</p>
 <ul>
@@ -1263,21 +1315,24 @@ has a known compatibility gap with HCP's SHA-512 signatures.</p>
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">    </span><span class="nv">MONITORING_PORT</span><span class="o">=</span><span class="s2">"8080"</span>
 </code></pre></div>
 <h2 id="installation">Installation<a class="headerlink" href="#installation" title="Permanent link">&para;</a></h2>
+<p>For <a href="#bitwarden-secrets-manager">Bitwarden</a>, mount the token directory before enabling the plugin.</p>
 <ol>
 <li>
-<p>Build and enable the plugin:
-   <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>./scripts/build.sh
-</code></pre></div></p>
+<p>Build the plugin locally.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nv">DOCKER_USERNAME</span><span class="o">=</span><span class="w"> </span>./scripts/build.sh
+</code></pre></div>
 </li>
 <li>
-<p>Configure the plugin:
-   <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>docker<span class="w"> </span>plugin<span class="w"> </span><span class="nb">set</span><span class="w"> </span>swarm-external-secrets:latest<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">    </span><span class="nv">VAULT_ADDR</span><span class="o">=</span><span class="s2">"https://your-vault-server:8200"</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">    </span><span class="nv">VAULT_AUTH_METHOD</span><span class="o">=</span><span class="s2">"token"</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">    </span><span class="nv">VAULT_TOKEN</span><span class="o">=</span><span class="s2">"your-vault-token"</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">    </span><span class="nv">LOG_LEVEL</span><span class="o">=</span><span class="s2">"4"</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">    </span><span class="nv">ENABLE_ROTATION</span><span class="o">=</span><span class="s2">"true"</span>
-</code></pre></div></p>
+<p>Configure and enable the plugin. This example uses Vault.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>sudo<span class="w"> </span>mkdir<span class="w"> </span>-p<span class="w"> </span>/run/swarm-external-secrets
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>docker<span class="w"> </span>plugin<span class="w"> </span><span class="nb">set</span><span class="w"> </span>swarm-external-secrets:latest<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">    </span><span class="nv">VAULT_ADDR</span><span class="o">=</span><span class="s2">"https://your-vault-server:8200"</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">    </span><span class="nv">VAULT_AUTH_METHOD</span><span class="o">=</span><span class="s2">"token"</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">    </span><span class="nv">VAULT_TOKEN</span><span class="o">=</span><span class="s2">"your-vault-token"</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">    </span><span class="nv">LOG_LEVEL</span><span class="o">=</span><span class="s2">"4"</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="w">    </span><span class="nv">ENABLE_ROTATION</span><span class="o">=</span><span class="s2">"true"</span>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>docker<span class="w"> </span>plugin<span class="w"> </span><span class="nb">enable</span><span class="w"> </span>swarm-external-secrets:latest
+</code></pre></div>
 </li>
 <li>
 <p>Use in docker-compose.yml:</p>
@@ -1358,6 +1413,7 @@ has a known compatibility gap with HCP's SHA-512 signatures.</p>
 <a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a>docker<span class="w"> </span>plugin<span class="w"> </span><span class="nb">set</span><span class="w"> </span>swarm-external-secrets:latest<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="w">  </span><span class="nv">PLUGIN_LOG_PATH</span><span class="o">=</span><span class="s2">"</span><span class="nv">$PWD</span><span class="s2">/logs/plugin.log"</span>
 </code></pre></div>
+<h2 id="supported-providers">Supported Providers<a class="headerlink" href="#supported-providers" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
 <tr>
@@ -1409,6 +1465,12 @@ has a known compatibility gap with HCP's SHA-512 signatures.</p>
 <td>✅ Stable</td>
 <td>Universal Auth, Access Token</td>
 <td>✅</td>
+</tr>
+<tr>
+<td>Bitwarden Secrets Manager</td>
+<td>🚧 Experimental</td>
+<td>Machine account token file</td>
+<td>No</td>
 </tr>
 <tr>
 <td>GCP Secret Manager</td>
@@ -1472,6 +1534,25 @@ has a known compatibility gap with HCP's SHA-512 signatures.</p>
 <p>See the <a href="https://sciops-org.github.io/swarm-external-secrets/doppler/">Doppler guide</a>
 for a complete stack example, CLI-token settings, signed webhooks, and smoke tests
 that run without a Doppler account.</p>
+<h3 id="bitwarden-secrets-manager">Bitwarden Secrets Manager<a class="headerlink" href="#bitwarden-secrets-manager" title="Permanent link">&para;</a></h3>
+<p>See <a href="https://sciops-org.github.io/swarm-external-secrets/bitwarden/"><code>docs/bitwarden.md</code></a>
+for the Go SDK license and how to store the machine account token in
+<code>/run/ses-bitwarden/token</code>. On each Linux Swarm manager, build from the repo
+root and mount the token directory read-only.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>bash<span class="w"> </span>scripts/build-plugin.sh<span class="w"> </span>ses-build:bitwarden<span class="w"> </span>swarm-external-secrets:bitwarden
+<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a>docker<span class="w"> </span>plugin<span class="w"> </span><span class="nb">set</span><span class="w"> </span>swarm-external-secrets:bitwarden<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a><span class="w">  </span><span class="nv">SECRETS_PROVIDER</span><span class="o">=</span>bitwarden<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a><span class="w">  </span>spire-agent-socket.source<span class="o">=</span>/run/ses-bitwarden<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a><span class="w">  </span><span class="nv">BITWARDEN_ACCESS_TOKEN_FILE</span><span class="o">=</span>/run/host/token<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-19-6" name="__codelineno-19-6" href="#__codelineno-19-6"></a><span class="w">  </span><span class="nv">ENABLE_ROTATION</span><span class="o">=</span><span class="nb">false</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-19-7" name="__codelineno-19-7" href="#__codelineno-19-7"></a><span class="w">  </span><span class="nv">ENABLE_MONITORING</span><span class="o">=</span><span class="nb">false</span>
+</code></pre></div>
+<p>For EU or self-hosted Bitwarden, set <code>BITWARDEN_API_URL</code> and
+<code>BITWARDEN_IDENTITY_URL</code> to trusted HTTPS endpoints first. Then run
+<code>docker plugin enable swarm-external-secrets:bitwarden</code>.</p>
+<p>Set <code>bitwarden_secret_id</code> to the secret's UUID to mount the whole value.
+There's no automatic rotation. With <code>secret_reuse: "false"</code>, new tasks
+fetch the latest value.</p>
 <h3 id="license">License<a class="headerlink" href="#license" title="Permanent link">&para;</a></h3>
 <p><a href="https://github.com/sciops-org/swarm-external-secrets/blob/main/LICENSE">BSD-3-Clause license</a></p>
 <h2 id="explore-the-repository">Explore the Repository<a class="headerlink" href="#explore-the-repository" title="Permanent link">&para;</a></h2>
