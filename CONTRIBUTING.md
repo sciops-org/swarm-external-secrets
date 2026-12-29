@@ -42,7 +42,8 @@ Make sure the following tools are installed on your system:
 
 | Tool | Version | Purpose |
 |------|---------|---------|
-| [Go](https://go.dev/dl/) | ≥ 1.24 | Primary language |
+| [Go](https://go.dev/dl/) | ≥ 1.25 | Primary language |
+| GCC or Clang | System version | Local builds and tests use CGO for the Bitwarden SDK. Docker installs GCC for you. |
 | [Docker](https://docs.docker.com/get-docker/) | latest | Plugin build & testing |
 | [Makim](https://makim.readthedocs.io/) | latest | Task runner |
 | [Lefthook](https://github.com/evilmartians/lefthook) | latest | Git hooks manager |

@@ -516,6 +516,17 @@ See [`docs/infisical.md`](./infisical.md) for machine-identity setup and usage d
 
 ---
 
+### 9. Bitwarden Secrets Manager
+
+Follow the [Bitwarden guide](bitwarden.md) to mount the machine account
+token read-only. With that mount, set `SECRETS_PROVIDER=bitwarden`
+and `BITWARDEN_ACCESS_TOKEN_FILE=/run/host/token`.
+
+The US cloud is the default. For EU or self-hosted deployments, set
+`BITWARDEN_API_URL` and `BITWARDEN_IDENTITY_URL` together to trusted HTTPS URLs.
+
+---
+
 ## Docker Compose Examples
 
 ### Vault Provider
@@ -623,6 +634,18 @@ secrets:
 
 One plugin instance can target multiple Infisical projects and environments using per-secret `infisical_project_id` and `infisical_environment` labels, provided its credentials can access those contexts. Use separate plugin instances only when credentials, isolation requirements, or fixed configuration must differ.
 
+### Bitwarden Secrets Manager
+
+Replace the example UUID with the ID of a secret the machine account can read.
+
+```yaml
+secrets:
+  db_password:
+    driver: swarm-external-secrets:bitwarden
+    labels:
+      bitwarden_secret_id: "a977304e-7bce-412f-8e91-a50b308c1390"
+      secret_reuse: "false"
+```
 
 ## Multiple Providers in the Same Swarm Cluster
 
@@ -750,6 +773,12 @@ secrets:
 - Currently a placeholder — will error on initialization
 - Future implementation will support service accounts and ADC
 - Use other providers for production workloads
+
+### Bitwarden Secrets Manager
+
+Each lookup rereads the token file and returns the whole secret by UUID.
+There's no automatic rotation. With `secret_reuse: "false"`, new tasks get
+the latest value. Replace running tasks to pick up changes.
 
 ## Secret Reuse Control
 
