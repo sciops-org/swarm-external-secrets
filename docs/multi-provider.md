@@ -518,9 +518,8 @@ See [`docs/infisical.md`](./infisical.md) for machine-identity setup and usage d
 
 ### 9. Bitwarden Secrets Manager
 
-Bitwarden needs a plugin built with `BITWARDEN=true` to include the Go SDK.
-Follow the [Bitwarden guide](bitwarden.md) to build it and mount the machine
-account token read-only. With that mount, set `SECRETS_PROVIDER=bitwarden`
+Follow the [Bitwarden guide](bitwarden.md) to mount the machine account
+token read-only. With that mount, set `SECRETS_PROVIDER=bitwarden`
 and `BITWARDEN_ACCESS_TOKEN_FILE=/run/host/token`.
 
 The US cloud is the default. For EU or self-hosted deployments, set

@@ -51,7 +51,7 @@ write_token() {
 }
 write_token smoke-one
 
-build_plugin --build-arg BITWARDEN=true
+build_plugin
 docker plugin set "${PLUGIN_NAME}" \
     "spire-agent-socket.source=${work}/credentials" \
     SECRETS_PROVIDER=bitwarden \

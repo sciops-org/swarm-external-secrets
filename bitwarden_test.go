@@ -62,10 +62,7 @@ func newBitwardenTestReader(t *testing.T, settings map[string]string, newClient 
 func TestBitwardenRegistration(t *testing.T) {
 	provider, err := providers.CreateProvider("BITWARDEN")
 	if !slices.Contains(providers.GetSupportedProviders(), "bitwarden") {
-		if provider != nil || err == nil || !strings.Contains(err.Error(), "BITWARDEN=true") {
-			t.Fatal("expected Bitwarden build instructions")
-		}
-		return
+		t.Fatal("Bitwarden missing from supported providers")
 	}
 	if err != nil || provider.GetProviderName() != "bitwarden" || provider.SupportsRotation() ||
 		provider.GetSecretFieldLabel() != "bitwarden_secret_id" {
@@ -327,10 +324,6 @@ func TestBitwardenCancellation(t *testing.T) {
 }
 
 func TestNewDriver_BitwardenRejectsUntrustedTLS(t *testing.T) {
-	if !slices.Contains(providers.GetSupportedProviders(), "bitwarden") {
-		t.Skip("requires the native Bitwarden SDK")
-	}
-
 	var connected atomic.Bool
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		t.Error("credentials sent to an untrusted identity server")

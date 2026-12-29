@@ -6,20 +6,21 @@ Docker secret name can differ from the Bitwarden key.
 
 ## Build the plugin
 
-The default build leaves out Bitwarden because the SDK [requires CGO](https://github.com/bitwarden/sdk-go/blob/v2.1.0/INSTRUCTIONS.md).
-Check the [SDK license](https://github.com/bitwarden/sdk-go/blob/v2.1.0/LICENSE.txt#L45-L68)
-before using or redistributing the Bitwarden build.
+The standard build includes the Bitwarden SDK. It [requires CGO](https://github.com/bitwarden/sdk-go/blob/v2.1.0/INSTRUCTIONS.md).
+Docker installs the C compiler for you. To run `go build .` locally, use
+Go 1.25 or later with CGO enabled and a C compiler installed.
 
-On each Linux Swarm manager, run this from the root of a clean checkout
-with Docker BuildKit. It creates a disabled local plugin.
+Keep builds local while we confirm redistribution terms under the
+[SDK license](https://github.com/bitwarden/sdk-go/blob/v2.1.0/LICENSE.txt#L45-L68).
+
+On each Linux Swarm manager, run this from the root of a clean checkout.
+It creates a local plugin and leaves it disabled until you configure it.
 
 ```sh
-BITWARDEN=true bash scripts/build-plugin.sh ses-build:bitwarden swarm-external-secrets:bitwarden
+bash scripts/build-plugin.sh ses-build:bitwarden swarm-external-secrets:bitwarden
 ```
 
-To build just the image, run `docker build --build-arg BITWARDEN=true -t ses-build:bitwarden .`.
-To build the binary locally, run `CGO_ENABLED=1 go build -tags bitwarden .`
-with Go 1.25+ and a C compiler.
+To build just the image, run `docker build -t ses-build:bitwarden .`.
 
 ## Prepare each manager
 
@@ -116,12 +117,10 @@ even after a timeout.
 
 ## Tests
 
-The reader tests run without the SDK. The second command also checks the
-native adapter and TLS verification.
+The Bitwarden tests cover the reader, SDK and TLS verification.
 
 ```sh
-CGO_ENABLED=0 go test -run Bitwarden .
-CGO_ENABLED=1 go test -race -tags bitwarden -run Bitwarden ./...
+go test -race -run Bitwarden .
 ```
 
 On a disposable Linux single-manager Swarm with Go and OpenSSL, run

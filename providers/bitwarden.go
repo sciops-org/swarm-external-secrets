@@ -1,5 +1,3 @@
-//go:build bitwarden && cgo
-
 package providers
 
 import (
@@ -11,17 +9,10 @@ import (
 	"github.com/sciops-org/swarm-external-secrets/internal/bitwarden"
 )
 
-const (
-	bitwardenEnabled = true
-	bitwardenIDLabel = "bitwarden_secret_id"
-)
+const bitwardenIDLabel = "bitwarden_secret_id"
 
 type BitwardenProvider struct {
 	reader *bitwarden.Reader
-}
-
-func newBitwardenProvider() (SecretsProvider, error) {
-	return &BitwardenProvider{}, nil
 }
 
 func (b *BitwardenProvider) GetProviderName() string     { return "bitwarden" }

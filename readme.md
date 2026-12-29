@@ -4,7 +4,7 @@
 ---
 
 
-A Docker Swarm secrets plugin that integrates with multiple secret management providers including HashiCorp Vault, AWS Secrets Manager, Azure Key Vault, OpenBao, OCI Vault, Infisical, Doppler, and an optional Bitwarden Secrets Manager integration.
+A Docker Swarm secrets plugin that integrates with HashiCorp Vault, AWS Secrets Manager, Azure Key Vault, OpenBao, OCI Vault, Infisical, Doppler, and Bitwarden Secrets Manager.
 
 ### 🚀 Updates
 
@@ -33,7 +33,7 @@ has a known compatibility gap with HCP's SHA-512 signatures.
 
 ## Features
 
-- **Multi-Provider Support**: HashiCorp Vault, AWS Secrets Manager, Azure Key Vault, OpenBao, OCI Vault, Infisical, Doppler, Bitwarden Secrets Manager (optional build)
+- **Multi-Provider Support**: HashiCorp Vault, AWS Secrets Manager, Azure Key Vault, OpenBao, OCI Vault, Infisical, Doppler, Bitwarden Secrets Manager
 - **Multiple Auth Methods**: Support for various authentication methods per provider
 - **Automatic Secret Rotation**: Monitor providers for changes and automatically update Docker secrets and services
 - **Base64 Secret Decoding (HashiCorp Vault & OpenBao)**: Decode base64-encoded secrets (e.g. binary JKS/PKCS12 keystores) before delivery via `base64_decode: "true"` for HashiCorp Vault and OpenBao
@@ -89,14 +89,14 @@ docker plugin set swarm-external-secrets:latest \
 ```
 
 ## Installation
-For [Bitwarden](#bitwarden-secrets-manager), skip the default build below.
+For [Bitwarden](#bitwarden-secrets-manager), mount the token directory before enabling the plugin.
 
-1. Build and enable the plugin:
+1. Build the plugin locally.
    ```bash
-   ./scripts/build.sh
+   DOCKER_USERNAME= ./scripts/build.sh
    ```
 
-2. Configure the plugin:
+2. Configure and enable the plugin. This example uses Vault.
    ```bash
    docker plugin set swarm-external-secrets:latest \
        VAULT_ADDR="https://your-vault-server:8200" \
@@ -104,6 +104,7 @@ For [Bitwarden](#bitwarden-secrets-manager), skip the default build below.
        VAULT_TOKEN="your-vault-token" \
        LOG_LEVEL="4" \
        ENABLE_ROTATION="true"
+   docker plugin enable swarm-external-secrets:latest
    ```
 
 3. Use in docker-compose.yml:
@@ -213,7 +214,7 @@ For [Bitwarden](#bitwarden-secrets-manager), skip the default build below.
 | OCI Vault | 🚧 Beta | API Key, Instance Principal | ✅ |
 | Doppler | 🚧 Beta | Service Token, CLI Token | ✅ |
 | Infisical | ✅ Stable | Universal Auth, Access Token | ✅ |
-| Bitwarden Secrets Manager | 🚧 Experimental, optional build | Machine account token file | No |
+| Bitwarden Secrets Manager | 🚧 Experimental | Machine account token file | No |
 | GCP Secret Manager | 🚧 Placeholder | - | - |
 
 ## Quick Start Examples
@@ -296,7 +297,7 @@ for the Go SDK license and how to store the machine account token in
 root and mount the token directory read-only.
 
 ```sh
-BITWARDEN=true bash scripts/build-plugin.sh ses-build:bitwarden swarm-external-secrets:bitwarden
+bash scripts/build-plugin.sh ses-build:bitwarden swarm-external-secrets:bitwarden
 docker plugin set swarm-external-secrets:bitwarden \
   SECRETS_PROVIDER=bitwarden \
   spire-agent-socket.source=/run/ses-bitwarden \
