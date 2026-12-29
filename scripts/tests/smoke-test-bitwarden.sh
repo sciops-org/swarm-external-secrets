@@ -21,6 +21,19 @@ trap '
     rm -rf -- "${work}"
 ' EXIT
 
+# Create a short-lived test root and issue a certificate for the loopback server.
+(
+    cd "${work}"
+    openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=Bitwarden Smoke Root' \
+        -addext 'basicConstraints=critical,CA:TRUE' -keyout ca.key -out ca.pem 2>/dev/null
+    openssl req -newkey rsa:2048 -nodes -subj '/CN=127.0.0.1' -keyout key.pem -out server.csr 2>/dev/null
+    openssl x509 -req -in server.csr -CA ca.pem -CAkey ca.key -CAcreateserial -days 1 -out cert.pem \
+        -extfile <(printf 'subjectAltName=IP:127.0.0.1\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n')
+)
+prepare_plugin_rootfs() {
+    cat "${work}/ca.pem" >>"${REPO_ROOT}/plugin/rootfs/etc/ssl/certs/ca-certificates.crt"
+}
+
 go build -o "${work}/mock" "${SCRIPT_DIR}/mock-bitwarden-server"
 (cd "${work}" && exec ./mock) >"${work}/url" &
 mock_pid=$!
@@ -32,20 +45,19 @@ done
 
 # Use a private directory for the plugin's read-only host mount.
 mkdir -m 700 "${work}/credentials"
-mv "${work}/ca.pem" "${work}/credentials/"
 write_token() {
-    (umask 077 && printf '%s\n' "$1" >"${work}/credentials/new")
+    (umask 077 && printf '0.ec2c1d46-6a4b-4751-a310-af9601317f2d.%s:X8vbvA0bduihIDe/qrzIQQ==\n' "$1" >"${work}/credentials/new")
     mv "${work}/credentials/new" "${work}/credentials/token"
 }
 write_token smoke-one
 
-build_plugin
+build_plugin --build-arg BITWARDEN=true
 docker plugin set "${PLUGIN_NAME}" \
     "spire-agent-socket.source=${work}/credentials" \
     SECRETS_PROVIDER=bitwarden \
     BITWARDEN_ACCESS_TOKEN_FILE=/run/host/token \
-    BITWARDEN_SDK_CA_FILE=/run/host/ca.pem \
-    "BITWARDEN_SDK_SERVER_URL=$(cat "${work}/url")" \
+    "BITWARDEN_API_URL=$(cat "${work}/url")/api" \
+    "BITWARDEN_IDENTITY_URL=$(cat "${work}/url")/identity" \
     ENABLE_ROTATION=false \
     ENABLE_MONITORING=false
 enable_plugin

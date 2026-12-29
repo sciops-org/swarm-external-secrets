@@ -120,7 +120,7 @@ build_plugin() {
     fi
 
     echo -e "${RED}Build the plugin${DEF}"
-    docker build -f "${REPO_ROOT}/Dockerfile" -t swarm-external-secrets:temp "${REPO_ROOT}"
+    docker build "$@" -f "${REPO_ROOT}/Dockerfile" -t swarm-external-secrets:temp "${REPO_ROOT}"
 
     echo -e "${RED}Create plugin rootfs${DEF}"
     mkdir -p "${REPO_ROOT}/plugin/rootfs"

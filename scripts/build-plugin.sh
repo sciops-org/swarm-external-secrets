@@ -5,7 +5,7 @@ set -euo pipefail
 IMAGE_NAME="${1:-swarm-external-secrets:test}"
 PLUGIN_NAME="${2:-test-org/swarm-external-secrets:test}"
 
-docker build -t "${IMAGE_NAME}" .
+docker build --build-arg "BITWARDEN=${BITWARDEN:-false}" -t "${IMAGE_NAME}" .
 mkdir -p ./plugin/rootfs
 docker create --name plugin-rootfs "${IMAGE_NAME}"
 docker export plugin-rootfs | tar -x -C ./plugin/rootfs

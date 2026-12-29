@@ -103,7 +103,7 @@
     },
     {
       "name": "SECRETS_PROVIDER",
-      "description": "Secrets provider type (e.g., vault, aws, azure, openbao, oci, infisical, doppler, bitwarden)",
+      "description": "Secrets provider type (vault, aws, gcp, azure, openbao, oci, infisical, doppler, bitwarden). Bitwarden requires BITWARDEN=true at build time.",
       "settable": ["value"]
     },
     {
@@ -484,16 +484,6 @@
     {
       "name": "BITWARDEN_ACCESS_TOKEN_FILE",
       "description": "Path inside the plugin to a Bitwarden machine account access token file (required)",
-      "settable": ["value"]
-    },
-    {
-      "name": "BITWARDEN_SDK_CA_FILE",
-      "description": "Path inside the plugin to the PEM CA certificate for the local SDK server (required)",
-      "settable": ["value"]
-    },
-    {
-      "name": "BITWARDEN_SDK_SERVER_URL",
-      "description": "SDK server HTTPS origin on a loopback IP (default https://127.0.0.1:9998)",
       "settable": ["value"]
     },
     {

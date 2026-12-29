@@ -1,65 +1,62 @@
+//go:build bitwarden && cgo
+
 package providers
 
 import (
-	"cmp"
 	"context"
-	"crypto/tls"
-	"crypto/x509"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
-	"net"
-	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
+	sdk "github.com/bitwarden/sdk-go/v2"
 	"github.com/docker/go-plugins-helpers/secrets"
 	"github.com/google/uuid"
 )
 
 const (
+	bitwardenEnabled       = true
 	bitwardenIDLabel       = "bitwarden_secret_id"
-	bitwardenDefaultServer = "https://127.0.0.1:9998"
-	bitwardenMaxResponse   = 4 << 20 // Include escaped JSON and SDK metadata.
 	bitwardenMaxConcurrent = 4
 )
 
-// BitwardenProvider reads one Secrets Manager record through the local
-// External Secrets SDK server. Only the helper needs the native Bitwarden SDK.
+// BitwardenProvider uses a fresh native SDK client per lookup. Clients and
+// decrypted secrets are never shared across requests or token replacements.
 type BitwardenProvider struct {
-	client      *http.Client
-	endpoint    string
 	tokenFile   string
 	apiURL      string
 	identityURL string
 	slots       chan struct{}
+	newClient   func(*string, *string) (sdk.BitwardenClientInterface, error)
+}
+
+func newBitwardenProvider() (SecretsProvider, error) {
+	return &BitwardenProvider{}, nil
 }
 
 func (b *BitwardenProvider) GetProviderName() string     { return "bitwarden" }
 func (b *BitwardenProvider) GetSecretFieldLabel() string { return bitwardenIDLabel }
 func (b *BitwardenProvider) SupportsRotation() bool      { return false }
+func (b *BitwardenProvider) Close() error                { return nil }
 
 func (b *BitwardenProvider) BuildSecretPath(req secrets.Request) string {
 	return req.SecretLabels[bitwardenIDLabel]
 }
 
 func (b *BitwardenProvider) Initialize(config map[string]string) error {
-	server := cmp.Or(config["BITWARDEN_SDK_SERVER_URL"], bitwardenDefaultServer)
 	api := config["BITWARDEN_API_URL"]
 	identity := config["BITWARDEN_IDENTITY_URL"]
 	if (api == "") != (identity == "") {
 		return errors.New("BITWARDEN_API_URL and BITWARDEN_IDENTITY_URL must be configured together")
 	}
-	if !validBitwardenURL(server, true) {
-		return errors.New("BITWARDEN_SDK_SERVER_URL must be an HTTPS origin with a loopback IP")
+	if api == "" {
+		api, identity = "https://api.bitwarden.com", "https://identity.bitwarden.com"
 	}
-	if api != "" && (!validBitwardenURL(api, false) || !validBitwardenURL(identity, false)) {
+	if !validBitwardenURL(api) || !validBitwardenURL(identity) {
 		return errors.New("both Bitwarden API and identity URLs must use HTTPS without credentials, queries or fragments")
 	}
 
@@ -67,33 +64,15 @@ func (b *BitwardenProvider) Initialize(config map[string]string) error {
 	if _, err := readBitwardenToken(tokenFile); err != nil {
 		return err
 	}
-	roots := x509.NewCertPool()
-	pem, err := os.ReadFile(config["BITWARDEN_SDK_CA_FILE"])
-	if err != nil || !roots.AppendCertsFromPEM(pem) {
-		return errors.New("BITWARDEN_SDK_CA_FILE must point to a readable PEM CA certificate")
-	}
-
-	b.endpoint = strings.TrimSuffix(server, "/") + "/rest/api/1/secret"
 	b.tokenFile = tokenFile
 	b.apiURL = strings.TrimRight(api, "/")
 	b.identityURL = strings.TrimRight(identity, "/")
 	b.slots = make(chan struct{}, bitwardenMaxConcurrent)
-	// Only the configured helper may receive the token. No environment
-	// proxies, system roots, or redirects (including same-host redirects).
-	b.client = &http.Client{
-		Transport: &http.Transport{
-			TLSClientConfig:     &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12},
-			IdleConnTimeout:     90 * time.Second,
-			MaxIdleConnsPerHost: bitwardenMaxConcurrent,
-		},
-		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
-	}
+	b.newClient = sdk.NewBitwardenClient
 	return nil
 }
 
-func validBitwardenURL(raw string, local bool) bool {
+func validBitwardenURL(raw string) bool {
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil ||
 		strings.ContainsAny(raw, "?# \\") || strings.HasSuffix(u.Host, ":") {
@@ -101,11 +80,9 @@ func validBitwardenURL(raw string, local bool) bool {
 	}
 	if u.Port() != "" {
 		port, err := strconv.ParseUint(u.Port(), 10, 16)
-		if err != nil || port == 0 {
-			return false
-		}
+		return err == nil && port != 0
 	}
-	return !local || (net.ParseIP(u.Hostname()).IsLoopback() && (u.EscapedPath() == "" || u.EscapedPath() == "/"))
+	return true
 }
 
 func readBitwardenToken(path string) (string, error) {
@@ -132,69 +109,66 @@ func (b *BitwardenProvider) GetSecret(ctx context.Context, info *SecretInfo) ([]
 		return nil, errors.New("bitwarden_secret_id must be a nonzero hyphenated UUID")
 	}
 
-	// Stateless SDK requests may each require a login. Bound concurrent
-	// logins and include queueing in the caller's timeout.
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	select {
 	case b.slots <- struct{}{}:
-		defer func() { <-b.slots }()
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
 
-	// Reopen after queueing so an atomic token replacement takes effect.
+	// SDK calls do not accept a context. On timeout the caller can leave,
+	// but the worker owns the client and slot until the native call returns.
+	type result struct {
+		value []byte
+		err   error
+	}
+	done := make(chan result, 1)
+	go func() {
+		defer func() { <-b.slots }()
+		value, err := b.readSecret(ctx, id.String())
+		done <- result{value, err}
+	}()
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case r := <-done:
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		return r.value, r.err
+	}
+}
+
+func (b *BitwardenProvider) readSecret(ctx context.Context, id string) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	token, err := readBitwardenToken(b.tokenFile)
 	if err != nil {
 		return nil, err
 	}
-	// The SDK server requires a JSON body even on GET. UUID.String emits
-	// only hexadecimal digits and hyphens.
-	body := strings.NewReader(`{"id":"` + id.String() + `"}`)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, b.endpoint, body)
+	// Driver errors reach both logs and Docker. Never propagate SDK messages
+	// containing upstream response bodies or credential details.
+	client, err := b.newClient(&b.apiURL, &b.identityURL)
 	if err != nil {
-		return nil, errors.New("cannot construct Bitwarden SDK request")
+		return nil, errors.New("failed to initialize Bitwarden SDK")
 	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Warden-Access-Token", token)
-	if b.apiURL != "" {
-		req.Header.Set("Warden-Api-Url", b.apiURL)
-		req.Header.Set("Warden-Identity-Url", b.identityURL)
+	defer client.Close()
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
-
-	resp, err := b.client.Do(req) // #nosec G704 -- fixed path on a validated loopback HTTPS origin, no redirects
+	if err := client.AccessTokenLogin(token, nil); err != nil {
+		return nil, errors.New("failed to authenticate with Bitwarden Secrets Manager")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	record, err := client.Secrets().Get(id)
 	if err != nil {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		var certErr *tls.CertificateVerificationError
-		if errors.As(err, &certErr) {
-			return nil, errors.New("failed to verify Bitwarden SDK server certificate")
-		}
-		return nil, errors.New("failed to contact Bitwarden SDK server")
+		return nil, errors.New("failed to read Bitwarden secret")
 	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		// The helper may include SDK error details in the response. The
-		// driver logs provider errors and also returns them to Docker.
-		return nil, fmt.Errorf("request to Bitwarden SDK server returned HTTP %d", resp.StatusCode)
-	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, bitwardenMaxResponse+1))
-	if ctx.Err() != nil {
-		return nil, ctx.Err()
-	}
-	if err != nil || len(data) > bitwardenMaxResponse || !utf8.Valid(data) {
-		return nil, errors.New("invalid or oversized Bitwarden SDK response")
-	}
-	return decodeBitwardenSecret(data, id)
-}
-
-func decodeBitwardenSecret(data []byte, id uuid.UUID) ([]byte, error) {
-	var record struct {
-		ID    string `json:"id"`
-		Value string `json:"value"`
-	}
-	if json.Unmarshal(data, &record) != nil || !strings.EqualFold(record.ID, id.String()) {
+	if record == nil || !strings.EqualFold(record.ID, id) {
 		return nil, errors.New("invalid or mismatched Bitwarden secret record")
 	}
 	// SwarmKit accepts payloads strictly smaller than 500 KiB. The value
@@ -203,11 +177,4 @@ func decodeBitwardenSecret(data []byte, id uuid.UUID) ([]byte, error) {
 		return nil, errors.New("expected a Bitwarden secret value of 1 to 511999 bytes")
 	}
 	return []byte(record.Value), nil
-}
-
-func (b *BitwardenProvider) Close() error {
-	if b.client != nil {
-		b.client.CloseIdleConnections()
-	}
-	return nil
 }

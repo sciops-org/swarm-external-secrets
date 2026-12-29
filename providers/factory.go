@@ -25,7 +25,7 @@ func CreateProvider(providerType string) (SecretsProvider, error) {
 	case "infisical":
 		return &InfisicalProvider{}, nil
 	case "bitwarden":
-		return &BitwardenProvider{}, nil
+		return newBitwardenProvider()
 	default:
 		return nil, fmt.Errorf("unsupported provider type: %s", providerType)
 	}
@@ -33,7 +33,7 @@ func CreateProvider(providerType string) (SecretsProvider, error) {
 
 // GetSupportedProviders returns a list of supported provider types
 func GetSupportedProviders() []string {
-	return []string{
+	supported := []string{
 		"vault",
 		"aws",
 		"gcp",
@@ -42,8 +42,11 @@ func GetSupportedProviders() []string {
 		"oci",
 		"doppler",
 		"infisical",
-		"bitwarden",
 	}
+	if bitwardenEnabled {
+		supported = append(supported, "bitwarden")
+	}
+	return supported
 }
 
 // GetProviderInfo returns information about a specific provider
@@ -101,9 +104,9 @@ func GetProviderInfo(providerType string) (map[string]string, error) {
 
 	case "bitwarden":
 		info["name"] = "Bitwarden Secrets Manager"
-		info["description"] = "Read secrets by UUID through a local Bitwarden SDK server"
+		info["description"] = "Read secrets by UUID with the Bitwarden Go SDK (requires a Bitwarden build)"
 		info["auth_methods"] = "machine account access token file"
-		info["env_vars"] = "BITWARDEN_ACCESS_TOKEN_FILE, BITWARDEN_SDK_CA_FILE, BITWARDEN_SDK_SERVER_URL, BITWARDEN_API_URL, BITWARDEN_IDENTITY_URL"
+		info["env_vars"] = "BITWARDEN_ACCESS_TOKEN_FILE, BITWARDEN_API_URL, BITWARDEN_IDENTITY_URL"
 
 	default:
 		return nil, fmt.Errorf("unsupported provider type: %s", providerType)

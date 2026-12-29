@@ -518,10 +518,10 @@ See [`docs/infisical.md`](./infisical.md) for machine-identity setup and usage d
 
 ### 9. Bitwarden Secrets Manager
 
-Set `SECRETS_PROVIDER=bitwarden` and provide `BITWARDEN_ACCESS_TOKEN_FILE` and
-`BITWARDEN_SDK_CA_FILE` inside the plugin. The local SDK server defaults to
-`https://127.0.0.1:9998`. See the [Bitwarden guide](bitwarden.md) for TLS,
-`BITWARDEN_SDK_SERVER_URL`, region settings and self-hosted deployments.
+Build the optional Bitwarden plugin with `BITWARDEN=true bash scripts/build-plugin.sh ses-build:bitwarden swarm-external-secrets:bitwarden`.
+Set `SECRETS_PROVIDER=bitwarden` and point `BITWARDEN_ACCESS_TOKEN_FILE` at a
+machine account token inside the plugin. See the [Bitwarden guide](bitwarden.md)
+for the read-only mount, SDK license, regional endpoints and self-hosted deployments.
 
 ---
 
@@ -638,7 +638,7 @@ One plugin instance can target multiple Infisical projects and environments usin
 ```yaml
 secrets:
   db_password:
-    driver: swarm-external-secrets:latest
+    driver: swarm-external-secrets:bitwarden
     labels:
       bitwarden_secret_id: "a977304e-7bce-412f-8e91-a50b308c1390"
       secret_reuse: "false"
@@ -772,7 +772,7 @@ secrets:
 - Use other providers for production workloads
 
 ### Bitwarden Secrets Manager
-- Reads the complete value by UUID through the local HTTPS helper.
+- Reads the complete value by UUID with the official Bitwarden Go SDK.
 - Reopens the machine account token file for each read.
 - New tasks can request fresh values. Automatic rotation is disabled.
 

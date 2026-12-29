@@ -40,7 +40,7 @@ jobs:
         # Doppler vars are only consumed by the doppler script. The service
         # token is passed on push to main. Pull requests leave it empty and use
         # the local Go mock, so pull-request code cannot read the token.
-        # doppler-webhook and bitwarden are mock-only.
+        # doppler-webhook uses a mock. Bitwarden runs the native SDK against local HTTPS fixtures.
         env:
           DOPPLER_SMOKE_TOKEN: ${{ matrix.provider == 'doppler' && github.event_name == 'push' && secrets.DOPPLER_SMOKE_TOKEN || '' }}
           DOPPLER_PROJECT: ${{ vars.DOPPLER_SMOKE_PROJECT }}
