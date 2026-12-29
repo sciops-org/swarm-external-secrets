@@ -1,30 +1,33 @@
-//go:build bitwarden && cgo
-
-package providers
+package main
 
 import (
 	"context"
 	"errors"
 	"maps"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
-	sdk "github.com/bitwarden/sdk-go/v2"
 	"github.com/docker/go-plugins-helpers/secrets"
+	log "github.com/sirupsen/logrus"
+
+	"github.com/sciops-org/swarm-external-secrets/internal/bitwarden"
+	"github.com/sciops-org/swarm-external-secrets/providers"
 )
 
 const bitwardenTestID = "a977304e-7bce-412f-8e91-a50b308c1390"
 
 type bitwardenStub struct {
-	sdk.BitwardenClientInterface
-	sdk.SecretsInterface
 	login func(string, *string) error
-	get   func(string) (*sdk.SecretResponse, error)
+	get   func(string) (*bitwarden.Secret, error)
 	close func()
 }
 
@@ -35,9 +38,8 @@ func (s *bitwardenStub) AccessTokenLogin(token string, state *string) error {
 	return nil
 }
 
-func (s *bitwardenStub) Secrets() sdk.SecretsInterface              { return s }
-func (s *bitwardenStub) Get(id string) (*sdk.SecretResponse, error) { return s.get(id) }
-func (s *bitwardenStub) Close()                                     { s.close() }
+func (s *bitwardenStub) Get(id string) (*bitwarden.Secret, error) { return s.get(id) }
+func (s *bitwardenStub) Close()                                   { s.close() }
 
 func bitwardenTestConfig(t *testing.T) map[string]string {
 	t.Helper()
@@ -48,33 +50,53 @@ func bitwardenTestConfig(t *testing.T) map[string]string {
 	return map[string]string{"BITWARDEN_ACCESS_TOKEN_FILE": token}
 }
 
-func newBitwardenTestProvider(t *testing.T, settings map[string]string) *BitwardenProvider {
+func newBitwardenTestReader(t *testing.T, settings map[string]string, newClient bitwarden.ClientFactory) *bitwarden.Reader {
 	t.Helper()
-	b := &BitwardenProvider{}
-	if err := b.Initialize(settings); err != nil {
+	reader, err := bitwarden.NewReader(settings, newClient)
+	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = b.Close() })
-	return b
+	return reader
 }
 
-func TestBitwardenConfiguration(t *testing.T) {
-	provider, err := CreateProvider("BITWARDEN")
+func TestBitwardenRegistration(t *testing.T) {
+	provider, err := providers.CreateProvider("BITWARDEN")
+	if !slices.Contains(providers.GetSupportedProviders(), "bitwarden") {
+		if provider != nil || err == nil || !strings.Contains(err.Error(), "BITWARDEN=true") {
+			t.Fatal("expected Bitwarden build instructions")
+		}
+		return
+	}
 	if err != nil || provider.GetProviderName() != "bitwarden" || provider.SupportsRotation() ||
-		provider.GetSecretFieldLabel() != "bitwarden_secret_id" || !slices.Contains(GetSupportedProviders(), "bitwarden") {
+		provider.GetSecretFieldLabel() != "bitwarden_secret_id" {
 		t.Fatal("incorrect provider registration")
 	}
-	info, err := GetProviderInfo("bitwarden")
+	info, err := providers.GetProviderInfo("bitwarden")
 	if err != nil || !strings.Contains(info["env_vars"], "BITWARDEN_ACCESS_TOKEN_FILE") {
 		t.Fatal("missing provider configuration metadata")
 	}
+	if path := provider.BuildSecretPath(secrets.Request{SecretName: bitwardenTestID}); path != "" {
+		t.Fatal("the Docker secret name must not be used as a Bitwarden ID")
+	}
+	path := provider.BuildSecretPath(secrets.Request{SecretName: "alias", SecretLabels: map[string]string{
+		"bitwarden_secret_id": bitwardenTestID,
+	}})
+	if path != bitwardenTestID {
+		t.Fatal("expected the UUID from the Bitwarden label")
+	}
+}
+
+func TestBitwardenConfiguration(t *testing.T) {
 	cfg := bitwardenTestConfig(t)
 	for _, raw := range []string{
 		"http://127.0.0.1", "https://token-canary@127.0.0.1", "https://host/api?",
 		"https://127.0.0.1:0", "https://127.0.0.1:65536", "https://127.0.0.1#fragment",
 	} {
-		if validBitwardenURL(raw) {
-			t.Error("accepted invalid Bitwarden URL")
+		settings := maps.Clone(cfg)
+		settings["BITWARDEN_API_URL"] = raw
+		settings["BITWARDEN_IDENTITY_URL"] = "https://example.org/identity"
+		if _, err := bitwarden.NewReader(settings, nil); err == nil || strings.Contains(err.Error(), "token-canary") {
+			t.Error("expected sanitized URL error")
 		}
 	}
 	for name, overrides := range map[string]map[string]string{
@@ -87,7 +109,7 @@ func TestBitwardenConfiguration(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			settings := maps.Clone(cfg)
 			maps.Copy(settings, overrides)
-			if err := provider.Initialize(settings); err == nil || strings.Contains(err.Error(), "token-canary") {
+			if _, err := bitwarden.NewReader(settings, nil); err == nil || strings.Contains(err.Error(), "token-canary") {
 				t.Error("expected sanitized configuration error")
 			}
 		})
@@ -104,13 +126,12 @@ func TestBitwardenRead(t *testing.T) {
 			const value = " \n{\"value\":\"nested\",\"key\":\"☃\"}\r\n"
 			cfg := bitwardenTestConfig(t)
 			cfg["BITWARDEN_API_URL"], cfg["BITWARDEN_IDENTITY_URL"] = tc.api, tc.identity
-			b := newBitwardenTestProvider(t, cfg)
 			wantAPI, wantIdentity := strings.TrimSuffix(tc.api, "/"), strings.TrimSuffix(tc.identity, "/")
 			if tc.name == "default" {
 				wantAPI, wantIdentity = "https://api.bitwarden.com", "https://identity.bitwarden.com"
 			}
 			var logins, reads, closes int
-			b.newClient = func(api, identity *string) (sdk.BitwardenClientInterface, error) {
+			reader := newBitwardenTestReader(t, cfg, func(api, identity *string) (bitwarden.Client, error) {
 				if *api != wantAPI || *identity != wantIdentity {
 					t.Error("unexpected SDK endpoints")
 				}
@@ -122,21 +143,17 @@ func TestBitwardenRead(t *testing.T) {
 						}
 						return nil
 					},
-					get: func(id string) (*sdk.SecretResponse, error) {
+					get: func(id string) (*bitwarden.Secret, error) {
 						reads++
 						if id != bitwardenTestID || logins != 1 {
 							t.Error("unexpected SDK lookup")
 						}
-						return &sdk.SecretResponse{ID: id, Value: value}, nil
+						return &bitwarden.Secret{ID: id, Value: value}, nil
 					},
 					close: func() { closes++ },
 				}, nil
-			}
-			path := b.BuildSecretPath(secrets.Request{SecretName: "alias", SecretLabels: map[string]string{
-				"bitwarden_secret_id": strings.ToUpper(bitwardenTestID),
-				"BITWARDEN_API_URL":   "https://untrusted.example",
-			}})
-			got, err := b.GetSecret(t.Context(), &SecretInfo{SecretPath: path, SecretField: "value"})
+			})
+			got, err := reader.GetSecret(t.Context(), strings.ToUpper(bitwardenTestID))
 			if err != nil || string(got) != value || reads != 1 || closes != 1 {
 				t.Errorf("expected one successful read preserving the whole value, error %v", err)
 			}
@@ -145,9 +162,10 @@ func TestBitwardenRead(t *testing.T) {
 }
 
 func TestBitwardenTokenReplacementAndInvalidInput(t *testing.T) {
-	b := newBitwardenTestProvider(t, bitwardenTestConfig(t))
+	cfg := bitwardenTestConfig(t)
+	tokenFile := cfg["BITWARDEN_ACCESS_TOKEN_FILE"]
 	calls := 0
-	b.newClient = func(_, _ *string) (sdk.BitwardenClientInterface, error) {
+	reader := newBitwardenTestReader(t, cfg, func(_, _ *string) (bitwarden.Client, error) {
 		calls++
 		return &bitwardenStub{
 			login: func(token string, _ *string) error {
@@ -156,30 +174,29 @@ func TestBitwardenTokenReplacementAndInvalidInput(t *testing.T) {
 				}
 				return nil
 			},
-			get: func(id string) (*sdk.SecretResponse, error) {
-				return &sdk.SecretResponse{ID: id, Value: "ok"}, nil
+			get: func(id string) (*bitwarden.Secret, error) {
+				return &bitwarden.Secret{ID: id, Value: "ok"}, nil
 			},
 			close: func() {},
 		}, nil
-	}
+	})
 	for _, path := range []string{
-		b.BuildSecretPath(secrets.Request{SecretName: bitwardenTestID}),
+		"",
 		"token-canary", "00000000-0000-0000-0000-000000000000",
 		strings.ReplaceAll(bitwardenTestID, "-", ""), "urn:uuid:" + bitwardenTestID, "{" + bitwardenTestID + "}",
 	} {
-		if _, err := b.GetSecret(t.Context(), &SecretInfo{SecretPath: path}); err == nil || strings.Contains(err.Error(), "token-canary") {
+		if _, err := reader.GetSecret(t.Context(), path); err == nil || strings.Contains(err.Error(), "token-canary") {
 			t.Fatal("expected sanitized ID error")
 		}
 	}
-	info := &SecretInfo{SecretPath: bitwardenTestID}
 	for _, token := range []string{"", " \t", "one\ntwo", "token-canary\r\nInjected: yes", strings.Repeat("a", 8193), "replacement\n"} {
-		if err := os.WriteFile(b.tokenFile+".tmp", []byte(token), 0o600); err != nil {
+		if err := os.WriteFile(tokenFile+".tmp", []byte(token), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Rename(b.tokenFile+".tmp", b.tokenFile); err != nil {
+		if err := os.Rename(tokenFile+".tmp", tokenFile); err != nil {
 			t.Fatal(err)
 		}
-		value, err := b.GetSecret(t.Context(), info)
+		value, err := reader.GetSecret(t.Context(), bitwardenTestID)
 		if token == "replacement\n" {
 			if err != nil || string(value) != "ok" {
 				t.Fatal("failed to read with replacement token")
@@ -188,20 +205,20 @@ func TestBitwardenTokenReplacementAndInvalidInput(t *testing.T) {
 			t.Fatal("expected sanitized token error")
 		}
 	}
-	if err := os.Remove(b.tokenFile); err != nil {
+	if err := os.Remove(tokenFile); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.GetSecret(t.Context(), info); err == nil || calls != 1 {
+	if _, err := reader.GetSecret(t.Context(), bitwardenTestID); err == nil || calls != 1 {
 		t.Fatal("invalid input or removed credentials must fail before contacting the server")
 	}
 	outside := filepath.Join(t.TempDir(), "another-token")
 	if err := os.WriteFile(outside, []byte("replacement"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(outside, b.tokenFile); err != nil {
+	if err := os.Symlink(outside, tokenFile); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.GetSecret(t.Context(), info); err == nil || calls != 1 {
+	if _, err := reader.GetSecret(t.Context(), bitwardenTestID); err == nil || calls != 1 {
 		t.Fatal("a replacement symlink escaped the token directory")
 	}
 }
@@ -211,27 +228,26 @@ func TestBitwardenFailures(t *testing.T) {
 	for _, tc := range []struct {
 		name                       string
 		initErr, loginErr, readErr error
-		record                     *sdk.SecretResponse
+		record                     *bitwarden.Secret
 	}{
 		{name: "create", initErr: unsafeErr},
 		{name: "login", loginErr: unsafeErr},
-		{name: "read", readErr: unsafeErr, record: &sdk.SecretResponse{ID: bitwardenTestID, Value: "canary"}},
+		{name: "read", readErr: unsafeErr, record: &bitwarden.Secret{ID: bitwardenTestID, Value: "canary"}},
 		{name: "nil record"},
-		{name: "wrong ID", record: &sdk.SecretResponse{ID: "bf6840b7-2acd-4a92-98ec-11614ab5f217", Value: "canary"}},
-		{name: "missing ID", record: &sdk.SecretResponse{Value: "canary"}},
-		{name: "empty", record: &sdk.SecretResponse{ID: bitwardenTestID}},
-		{name: "oversized", record: &sdk.SecretResponse{ID: bitwardenTestID, Value: strings.Repeat("x", 500*1024)}},
+		{name: "wrong ID", record: &bitwarden.Secret{ID: "bf6840b7-2acd-4a92-98ec-11614ab5f217", Value: "canary"}},
+		{name: "missing ID", record: &bitwarden.Secret{Value: "canary"}},
+		{name: "empty", record: &bitwarden.Secret{ID: bitwardenTestID}},
+		{name: "oversized", record: &bitwarden.Secret{ID: bitwardenTestID, Value: strings.Repeat("x", 500*1024)}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			b := newBitwardenTestProvider(t, bitwardenTestConfig(t))
 			var closes int
-			b.newClient = func(_, _ *string) (sdk.BitwardenClientInterface, error) {
+			reader := newBitwardenTestReader(t, bitwardenTestConfig(t), func(_, _ *string) (bitwarden.Client, error) {
 				if tc.initErr != nil {
 					return nil, tc.initErr
 				}
 				return &bitwardenStub{
 					login: func(string, *string) error { return tc.loginErr },
-					get: func(string) (*sdk.SecretResponse, error) {
+					get: func(string) (*bitwarden.Secret, error) {
 						if tc.loginErr != nil {
 							t.Error("read attempted after failed login")
 						}
@@ -239,8 +255,8 @@ func TestBitwardenFailures(t *testing.T) {
 					},
 					close: func() { closes++ },
 				}, nil
-			}
-			got, err := b.GetSecret(t.Context(), &SecretInfo{SecretPath: bitwardenTestID})
+			})
+			got, err := reader.GetSecret(t.Context(), bitwardenTestID)
 			if got != nil || err == nil || strings.Contains(err.Error(), "canary") {
 				t.Fatal("expected a sanitized failure without a secret value")
 			}
@@ -252,29 +268,28 @@ func TestBitwardenFailures(t *testing.T) {
 }
 
 func TestBitwardenCancellation(t *testing.T) {
-	b := newBitwardenTestProvider(t, bitwardenTestConfig(t))
+	const bitwardenMaxConcurrent = 4
 	started := make(chan struct{}, bitwardenMaxConcurrent)
 	closed := make(chan struct{}, bitwardenMaxConcurrent)
 	release := make(chan struct{})
 	unblock := sync.OnceFunc(func() { close(release) })
 	defer unblock()
-	b.newClient = func(_, _ *string) (sdk.BitwardenClientInterface, error) {
+	reader := newBitwardenTestReader(t, bitwardenTestConfig(t), func(_, _ *string) (bitwarden.Client, error) {
 		return &bitwardenStub{
-			get: func(id string) (*sdk.SecretResponse, error) {
+			get: func(id string) (*bitwarden.Secret, error) {
 				started <- struct{}{}
 				<-release
-				return &sdk.SecretResponse{ID: id, Value: "late"}, nil
+				return &bitwarden.Secret{ID: id, Value: "late"}, nil
 			},
 			close: func() { closed <- struct{}{} },
 		}, nil
-	}
+	})
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	info := &SecretInfo{SecretPath: bitwardenTestID}
 	done := make(chan error, bitwardenMaxConcurrent)
 	for range bitwardenMaxConcurrent {
 		go func() {
-			_, err := b.GetSecret(ctx, info)
+			_, err := reader.GetSecret(ctx, bitwardenTestID)
 			done <- err
 		}()
 	}
@@ -298,7 +313,7 @@ func TestBitwardenCancellation(t *testing.T) {
 	}
 	waiting, stop := context.WithTimeout(t.Context(), 50*time.Millisecond)
 	defer stop()
-	if _, err := b.GetSecret(waiting, info); !errors.Is(err, context.DeadlineExceeded) || len(started) != 0 || len(closed) != 0 {
+	if _, err := reader.GetSecret(waiting, bitwardenTestID); !errors.Is(err, context.DeadlineExceeded) || len(started) != 0 || len(closed) != 0 {
 		t.Fatal("a blocked SDK call must retain its client and slot")
 	}
 	unblock()
@@ -308,5 +323,61 @@ func TestBitwardenCancellation(t *testing.T) {
 		case <-time.After(5 * time.Second):
 			t.Fatal("client leaked after cancellation")
 		}
+	}
+}
+
+func TestNewDriver_BitwardenRejectsUntrustedTLS(t *testing.T) {
+	if !slices.Contains(providers.GetSupportedProviders(), "bitwarden") {
+		t.Skip("requires the native Bitwarden SDK")
+	}
+
+	var connected atomic.Bool
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Error("credentials sent to an untrusted identity server")
+	}))
+	server.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		if state == http.StateNew {
+			connected.Store(true)
+		}
+	}
+	server.StartTLS()
+	defer server.Close()
+
+	// A syntactically valid dummy token makes the native SDK attempt login.
+	const dummy = "0.ec2c1d46-6a4b-4751-a310-af9601317f2d.token-canary:AAAAAAAAAAAAAAAAAAAAAA=="
+
+	token := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(token, []byte(dummy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for key, setting := range map[string]string{
+		"SECRETS_PROVIDER": "bitwarden", "ENABLE_ROTATION": "true", "ENABLE_MONITORING": "false",
+		"BITWARDEN_ACCESS_TOKEN_FILE": token,
+		"BITWARDEN_API_URL":           server.URL + "/api",
+		"BITWARDEN_IDENTITY_URL":      server.URL + "/identity",
+	} {
+		t.Setenv(key, setting)
+	}
+	var logs strings.Builder
+	defer log.SetOutput(log.StandardLogger().Out)
+	log.SetOutput(&logs)
+	driver, err := NewDriver()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = driver.Stop() }()
+	denied := driver.Get(secrets.Request{SecretName: "db_password", SecretLabels: map[string]string{
+		"bitwarden_secret_id": bitwardenTestID, "secret_reuse": "false",
+		"BITWARDEN_IDENTITY_URL": "https://127.0.0.1:1/identity",
+	}})
+	if !connected.Load() {
+		t.Fatal("the SDK did not attempt a TLS connection")
+	}
+	if denied.Value != nil || !strings.Contains(denied.Err, "failed to authenticate") ||
+		strings.Contains(denied.Err, "canary") || strings.Contains(logs.String(), "canary") {
+		t.Fatal("expected a sanitized SDK authentication failure")
+	}
+	if driver.provider.SupportsRotation() || len(driver.secretTracker) != 0 {
+		t.Fatal("unexpected Bitwarden rotation tracking")
 	}
 }
