@@ -57,6 +57,29 @@ without protecting the code.
   can.
 - Limit release publishing to maintainers and protected release tags.
 
+## Choose the CI runner
+
+The jobs in `lefthook.yml`, `smoke-tests.yml` and the `*-floci-tests.yml`
+workflows run on the runner label in the `CI_RUNNER` repository variable, or
+on `ubuntu-latest` when the variable is unset. To run them on
+[InstaBox](https://instabox.sh/docs/use-cases/ci) machines, install the
+instabox GitHub App on this repository, then set the variable:
+
+```bash
+gh variable set CI_RUNNER --body instabox-medium
+```
+
+To return to GitHub-hosted runners, run `gh variable delete CI_RUNNER`. GitHub
+shows a job as queued while InstaBox delays or refuses it (`instabox ci` shows
+why), and fails a job that no runner picks up within 24 hours. Delete the
+variable before you remove the App.
+
+The release, docs deploy, Scorecard, vet and Prow jobs always run on
+GitHub-hosted runners. They hold release credentials or write-scoped tokens,
+or run for only seconds, and Scorecard only accepts results from GitHub-hosted
+runners. The instabox App asks for Administration read and write on the
+repository, so include it in the periodic review of App installations.
+
 ## Periodic review
 
 Review ruleset bypass actors, repository collaborators, GitHub App
