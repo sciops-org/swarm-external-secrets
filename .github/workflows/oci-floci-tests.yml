@@ -20,7 +20,7 @@ jobs:
   # bundles with curl (no plugin build). See
   # https://floci.io/floci-oci/services/kms-vault/
   oci-kms-vault-roundtrip:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     env:
       OCI_ENDPOINT: http://localhost:4599
@@ -55,7 +55,7 @@ jobs:
 
   # Azure/GCP-style: Swarm plugin smoke against the same emulator.
   oci-floci-smoke:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     env:
       OCI_ENDPOINT: http://localhost:4599
